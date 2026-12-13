@@ -1,0 +1,23 @@
+name = "radiant-cosmos"
+main = "src/index.js"
+compatibility_date = "2026-12-08"
+workers_dev = false
+
+[[routes]]
+pattern = "create.rxd.zone"
+custom_domain = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[vars]
+UPSTREAM_API_BASE = "https://radiantcore.org/api"
+
+[[kv_namespaces]]
+binding = "COSMOS_KV"
+id = "52caf2291ff549889681a07dc33a93b1"
+
+[triggers]
+crons = ["*/5 * * * *"]
