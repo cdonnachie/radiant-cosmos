@@ -318,10 +318,17 @@
       gap: 8px;
     }
 
+    /* A fourth slot makes a single column 200px tall against a 162px dock,
+       which runs it off the bottom of an 820px window. Two by two is the same
+       fold the right-hand rack takes on a narrow window, so both ends of the
+       dock now read the same way. */
     .eve-mod-rack--left {
       right: calc(100% + 18px);
-      align-items: center;
-      gap: 8px;
+      display: grid;
+      grid-template-columns: repeat(2, auto);
+      align-content: center;
+      justify-items: center;
+      gap: 8px 10px;
     }
 
     .eve-mod-row {
@@ -845,8 +852,15 @@
          subtrahends are the measured distance from the window's centre line to
          the far edge of each rack -- 285px right, 231px left -- plus a 14px
          gap and the panel's own 16px inset. */
-      .eve-sys-box { width: max(236px, min(308px, calc(50vw - 315px))); }
-      .eve-left-box { width: max(236px, min(308px, calc(50vw - 261px))); }
+      /* Both racks now reach 285px from the centre line, so both panels take
+         the same subtrahend: 285 + a 14px gap + the panel's own 16px inset.
+         The 206px floor is where a richlist row still fits -- a 22px rank, a
+         shortened address and an amount -- and it holds the panels clear of
+         the racks down to about 1012px wide. Narrower than that they meet
+         again, and the dock needs a different arrangement rather than a
+         narrower panel. */
+      .eve-sys-box { width: max(206px, min(308px, calc(50vw - 315px))); }
+      .eve-left-box { width: max(206px, min(308px, calc(50vw - 315px))); }
     }
 
     /* =====================================================================
@@ -968,4 +982,108 @@
       body.is-cinema .eve-hud-dock,
       body.is-cinema .eve-left-box,
       body.is-cinema .eve-sys-box { transition-delay: 0s; }
+    }
+
+    /* =====================================================================
+       TOP 100 RICHLIST (LEFT PANEL VIEW 4)
+       The sky carries 148 hoverable nodes among thousands of decorative
+       ones. Hovering a row here locates its star; clicking pins it. The
+       rows are real buttons so the list is reachable by keyboard, which is
+       the only route to those nodes that does not need a mouse.
+       ===================================================================== */
+    .eve-mod-slot--rch { --slot-accent: #e5b869; }
+
+    .eve-left-rich {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      /* Leaves room for the hint line under it. */
+      max-height: min(520px, calc(100vh - 196px));
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-right: 3px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(229, 184, 105, 0.3) transparent;
+    }
+
+    .eve-left-rich::-webkit-scrollbar { width: 4px; }
+    .eve-left-rich::-webkit-scrollbar-thumb {
+      background: rgba(229, 184, 105, 0.3);
+      border-radius: 4px;
+    }
+
+    .eve-rich-row {
+      display: grid;
+      grid-template-columns: 22px 1fr auto;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.022);
+      border: 1px solid rgba(182, 200, 222, 0.08);
+      font-family: inherit;
+      font-size: 9.5px;
+      text-align: left;
+      cursor: pointer;
+      color: inherit;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .eve-rich-row:hover,
+    .eve-rich-row.is-locating {
+      background: color-mix(in srgb, var(--row-accent, #e5b869) 13%, transparent);
+      border-color: color-mix(in srgb, var(--row-accent, #e5b869) 48%, transparent);
+    }
+
+    /* A pin outlasts the pointer, so it needs a mark that a hover does not. */
+    .eve-rich-row.is-pinned {
+      background: color-mix(in srgb, var(--row-accent, #e5b869) 20%, transparent);
+      border-color: var(--row-accent, #e5b869);
+    }
+
+    .eve-rich-row:focus-visible {
+      outline: 2px solid #e5b869;
+      outline-offset: 1px;
+    }
+
+    .eve-rich-row--anchor { --row-accent: #e5b869; }
+    .eve-rich-row--spine  { --row-accent: #a97be8; }
+
+    .eve-rich-rank {
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--row-accent, #e5b869);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .eve-rich-addr {
+      color: rgba(206, 222, 238, 0.84);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .eve-rich-amt {
+      color: #f4f8fc;
+      font-weight: 600;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .eve-rich-hint {
+      margin-top: 7px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(182, 200, 222, 0.1);
+      font-size: 8.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(186, 206, 228, 0.46);
+      text-align: center;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .eve-rich-row { transition: none; }
     }

@@ -260,6 +260,17 @@
         </svg>
         <span class="eve-mod-tag">ACT</span>
       </button>
+
+      <button id="btn-left-richlist" type="button"
+              class="eve-mod-slot eve-mod-slot--rch"
+              aria-label="Top 100 Richlist" aria-pressed="false">
+        <!-- Crown: the top of the list -->
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 16 3 7l5.5 4L12 5l3.5 6L21 7l-2 9H5z"/>
+          <rect x="5" y="18" width="14" height="2" rx="0.6"></rect>
+        </svg>
+        <span class="eve-mod-tag">RICH</span>
+      </button>
     </div>
 
     <div id="traffic-meter-shell" class="eve-core-housing eve-core-housing--traffic">
@@ -502,6 +513,17 @@
         <span class="eve-act-k">7D TOTAL</span>
         <span id="act-7d-total" class="eve-act-v">--</span>
       </div>
+    </div>
+
+    <!-- View 4: Top 100 Richlist. The sky holds 148 hoverable nodes among
+         thousands of decorative ones; this turns finding one of the top 100
+         from a hunt into a pick, and each row points back at its own star. -->
+    <div id="left-view-richlist" class="eve-sys-body" style="display: none;">
+      <div id="left-rich-list" class="eve-left-rich" role="group"
+           aria-label="Top 100 wallets by RXD holding">
+        <div class="eve-stream-empty">Awaiting richlist telemetry...</div>
+      </div>
+      <div class="eve-rich-hint">Hover to locate &middot; click to pin &middot; Esc to release</div>
     </div>
   </aside>
   <!-- Bottom-Right EVE System Telemetry Inspector -->
@@ -999,6 +1021,16 @@
             if (r.width <= 0.0 || r.height <= 0.0) continue;
             // Anything already clear of the window claims no space.
             if (r.right <= 0.0 || r.left >= w || r.bottom <= 0.0 || r.top >= h) continue;
+            // An inset is a band reserved across the whole window, so only
+            // chrome that straddles the centre line earns one: the galaxy is
+            // centred, and a panel at one edge is a column beside it, not a
+            // band under it. The side panels used to qualify on the strength
+            // of their vertical centre alone, which the richlist made plain --
+            // 600px of list took the bottom inset from 182px to 325px and
+            // pinned the camera at its pullback limit for a strip of chrome
+            // 308px wide. The visor and the dock both straddle, and between
+            // them they are the whole of what the framing has to clear.
+            if (r.left > w * 0.5 || r.right < w * 0.5) continue;
             if ((r.top + r.bottom) * 0.5 < h * 0.5) {
               if (r.bottom > top) top = r.bottom;
             } else if (h - r.top > bottom) {
@@ -2372,6 +2404,9 @@
           if (pointer.hoveredNode) {
             populateHoverDropdown(pointer.hoveredNode);
           }
+          // The list shows the same numbers the sky does, so it is refreshed
+          // from the same payload rather than fetching its own.
+          if (typeof LeftPanel !== "undefined") LeftPanel.refreshRichlist(true);
         }
 
         // ---------------------------------------------------------------------
@@ -3644,10 +3679,13 @@
           const viewMktEl   = document.getElementById("left-view-market");
           const viewStmEl   = document.getElementById("left-view-stream");
           const viewActEl   = document.getElementById("left-view-activity");
+          const viewRchEl   = document.getElementById("left-view-richlist");
           const listEl      = document.getElementById("left-stream-list");
+          const richListEl  = document.getElementById("left-rich-list");
           const btnMktEl    = document.getElementById("btn-left-market");
           const btnStmEl    = document.getElementById("btn-left-stream");
           const btnActEl    = document.getElementById("btn-left-activity");
+          const btnRchEl    = document.getElementById("btn-left-richlist");
 
           const priceEl     = document.getElementById("mkt-rxd-price");
           const changeEl    = document.getElementById("mkt-rxd-change");
@@ -3663,7 +3701,8 @@
           const TAB_META = {
             market:   { accent: "#eab864", cat: "RADIANT MARKET" },
             stream:   { accent: "#6ecbe0", cat: "UTXO STREAM" },
-            activity: { accent: "#5ee0a8", cat: "CHAIN ACTIVITY" }
+            activity: { accent: "#5ee0a8", cat: "CHAIN ACTIVITY" },
+            richlist: { accent: "#e5b869", cat: "TOP 100 RICHLIST" }
           };
 
           const SLIDE_MS = 280;
@@ -3671,13 +3710,20 @@
           const ACTIVITY_STORAGE_KEY = "radiant_cosmos_tx_7d_v1";
           const DAY_NAMES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
-          let activeTab = "market"; // "market" | "stream" | "activity"
+          let activeTab = "market"; // "market" | "stream" | "activity" | "richlist"
           let isOpen = false;
           let swapTimer = null;
 
           let streamCount = 0;
           let lastMarketStatus = "SYNCING";
           let activitySource = "LOCAL \u2022 7D";
+          // The rows are built once and their text refreshed in place, so a
+          // live payload landing mid-hover never pulls the row out from under
+          // the pointer.
+          let richRows = [];
+          let richSource = "DEMO SET";
+          let richPointerRow = null;
+          let richFocusRow = null;
           let activityDays = []; // 7 items: [{ key: "YYYY-MM-DD", label: "MON", count: number }]
 
           function formatUsdCompact(n) {
@@ -3866,6 +3912,137 @@
             }
           }
 
+          // === TOP 100 RICHLIST ===
+          function richTierClass(rank) {
+            return rank <= RICHLIST_ANCHOR_COUNT ? "eve-rich-row--anchor" : "eve-rich-row--spine";
+          }
+
+          function buildRichRows() {
+            if (!richListEl || richRows.length) return;
+            const nodes = walletNodes.slice(0, RICHLIST_COUNT);
+            if (!nodes.length) return;
+            richListEl.textContent = "";
+            const frag = document.createDocumentFragment();
+
+            for (let i = 0; i < nodes.length; i++) {
+              const node = nodes[i];
+              // A real button, so the list is the one route to these nodes
+              // that does not need a mouse: Tab walks it, Enter pins.
+              const row = document.createElement("button");
+              row.type = "button";
+              row.className = "eve-rich-row " + richTierClass(node.rank);
+
+              const rank = document.createElement("span");
+              rank.className = "eve-rich-rank";
+              rank.textContent = String(node.rank).padStart(2, "0");
+
+              const addr = document.createElement("span");
+              addr.className = "eve-rich-addr";
+
+              const amt = document.createElement("span");
+              amt.className = "eve-rich-amt";
+
+              row.appendChild(rank);
+              row.appendChild(addr);
+              row.appendChild(amt);
+
+              row._node = node;
+              row._addrEl = addr;
+              row._amtEl = amt;
+
+              row.addEventListener("pointerenter", function () {
+                richPointerRow = row;
+                syncRichSelection();
+              });
+              row.addEventListener("focus", function () {
+                richFocusRow = row;
+                syncRichSelection();
+              });
+              row.addEventListener("blur", function () {
+                if (richFocusRow === row) richFocusRow = null;
+                syncRichSelection();
+              });
+              row.addEventListener("click", function () {
+                setPin(pointer.pinnedNode === node ? null : node);
+              });
+
+              frag.appendChild(row);
+              richRows.push(row);
+            }
+
+            richListEl.appendChild(frag);
+            // One leave on the container, rather than one per row, so moving
+            // between rows never passes through an unselected state.
+            richListEl.addEventListener("pointerleave", function () {
+              richPointerRow = null;
+              syncRichSelection();
+            });
+            refreshRichlist(false);
+          }
+
+          function refreshRichlist(fromLive) {
+            if (fromLive) richSource = "LIVE TOP 100";
+            for (let i = 0; i < richRows.length; i++) {
+              const row = richRows[i];
+              const node = row._node;
+              const addrText = shortAddr(node.address);
+              const amtText = formatCompactRXD(Math.max(0, node.rxdHolding || 0));
+              if (row._addrEl.textContent !== addrText) row._addrEl.textContent = addrText;
+              if (row._amtEl.textContent !== amtText) row._amtEl.textContent = amtText;
+              row.title = (node.address || "--") + " \u2014 " + amtText;
+            }
+            if (isOpen && !swapTimer && activeTab === "richlist") syncStatus();
+          }
+
+          function syncRichRowStates() {
+            for (let i = 0; i < richRows.length; i++) {
+              const row = richRows[i];
+              row.classList.toggle("is-locating", pointer.listSelectedNode === row._node);
+              row.classList.toggle("is-pinned", pointer.pinnedNode === row._node);
+              row.setAttribute("aria-pressed", String(pointer.pinnedNode === row._node));
+            }
+          }
+
+          // One place decides which star the list is pointing at, from the row
+          // under the pointer or the row holding focus.
+          function syncRichSelection() {
+            const row = richPointerRow || richFocusRow;
+            const node = row ? row._node : null;
+            if (pointer.listSelectedNode !== node) {
+              pointer.listSelectedNode = node;
+              if (!node) releaseHoverOverlay();
+            }
+            syncRichRowStates();
+          }
+
+          function setPin(node) {
+            if (pointer.pinnedNode === node) return;
+            pointer.pinnedNode = node;
+            if (!node) releaseHoverOverlay();
+            syncRichRowStates();
+            if (isOpen && !swapTimer && activeTab === "richlist") syncStatus();
+          }
+
+          function clearRichSelection() {
+            richPointerRow = null;
+            richFocusRow = null;
+            pointer.listSelectedNode = null;
+            pointer.pinnedNode = null;
+            releaseHoverOverlay();
+            syncRichRowStates();
+          }
+
+          function syncStatus() {
+            if (!statusEl) return;
+            statusEl.textContent =
+              activeTab === "market"   ? lastMarketStatus :
+              activeTab === "activity" ? activitySource :
+              activeTab === "richlist" ? (pointer.pinnedNode
+                ? ("PINNED #" + String(pointer.pinnedNode.rank).padStart(2, "0"))
+                : richSource) :
+              (streamCount + " TX");
+          }
+
           function syncVisibility() {
             if (!boxEl) return;
             boxEl.classList.toggle("is-hidden", !isOpen);
@@ -3876,7 +4053,8 @@
             const map = [
               [btnMktEl, "market"],
               [btnStmEl, "stream"],
-              [btnActEl, "activity"]
+              [btnActEl, "activity"],
+              [btnRchEl, "richlist"]
             ];
             for (let i = 0; i < map.length; i++) {
               const el = map[i][0];
@@ -3895,16 +4073,13 @@
             if (viewMktEl) viewMktEl.style.display = activeTab === "market"   ? "flex" : "none";
             if (viewStmEl) viewStmEl.style.display = activeTab === "stream"   ? "flex" : "none";
             if (viewActEl) viewActEl.style.display = activeTab === "activity" ? "flex" : "none";
+            if (viewRchEl) viewRchEl.style.display = activeTab === "richlist" ? "flex" : "none";
 
             if (catEl) catEl.textContent = meta.cat;
-            if (statusEl) {
-              statusEl.textContent =
-                activeTab === "market"   ? lastMarketStatus :
-                activeTab === "activity" ? activitySource :
-                (streamCount + " TX");
-            }
+            syncStatus();
 
             if (activeTab === "activity") renderActivityView();
+            if (activeTab === "richlist") buildRichRows();
           }
 
           function syncChrome() {
@@ -3920,11 +4095,15 @@
             }
             if (!isOpen) return;
             isOpen = false;
+            clearRichSelection();
             syncButtons();
             syncVisibility();
           }
 
           function selectTab(tab) {
+            // Leaving the list means letting go of what it was pointing at:
+            // a reticle with no visible list behind it reads as a bug.
+            if (activeTab === "richlist") clearRichSelection();
             if (swapTimer) {
               clearTimeout(swapTimer);
               swapTimer = null;
@@ -4191,6 +4370,25 @@
             });
           }
 
+          if (btnRchEl) {
+            btnRchEl.addEventListener("click", function () { selectTab("richlist"); });
+            btnRchEl.addEventListener("mouseenter", function () {
+              if (typeof SystemBox !== "undefined") {
+                SystemBox.render({
+                  accent: "#e5b869",
+                  cat: "LEFT MODULE",
+                  status: "TOGGLE",
+                  title: "Top 100 Richlist",
+                  desc: "The hundred largest wallets by RXD holding. Hover a row to locate its star in the sky.",
+                  rows: [["SOURCE", richSource, true], ["ACTION", "Click to show / collapse", false]]
+                });
+              }
+            });
+            btnRchEl.addEventListener("mouseleave", function () {
+              if (typeof SystemBox !== "undefined") SystemBox.showIdle();
+            });
+          }
+
           buildRolling7Days();
           syncChrome();
           fetchMarketSummary();
@@ -4202,6 +4400,8 @@
             refreshMarket: fetchMarketSummary,
             setActivityHistory: setActivityHistory,
             refreshActivity: renderActivityView,
+            refreshRichlist: refreshRichlist,
+            clearPin: function () { setPin(null); },
             close: close
           };
         })();
@@ -4725,7 +4925,12 @@
           y: -9999.0,
           overCanvas: false,
           hoveredNode: null,
-          touchSelectedNode: null
+          touchSelectedNode: null,
+          // Set by the richlist: a row under the pointer, and a row that was
+          // clicked. Both hold a star selected while the pointer is nowhere
+          // near the canvas, which is the point of locating from a list.
+          listSelectedNode: null,
+          pinnedNode: null
         };
 
         const _ndcVec = new THREE.Vector3();
@@ -4799,7 +5004,11 @@
             const star = walletNodes[i];
             let target = 0.0;
             if (star.onScreen) {
-              if (holding) {
+              // A located or pinned node is lit outright: the whole job of the
+              // richlist is to say "that one, there".
+              if (star === pointer.listSelectedNode || star === pointer.pinnedNode) {
+                target = 1.0;
+              } else if (holding) {
                 target = 1.0;
               } else if (sweeping) {
                 const d = Math.hypot(pointer.x - star.sx, pointer.y - star.sy);
@@ -4868,12 +5077,32 @@
           clearHoverOverlay();
         }
 
+        // Three handlers used to blank the overlay the moment the pointer left
+        // the canvas. A richlist row under the pointer, or a pinned pick, is a
+        // selection that outlives that, so they ask here first.
+        function releaseHoverOverlay() {
+          if (pointer.listSelectedNode || pointer.pinnedNode) return;
+          pointer.hoveredNode = null;
+          clearHoverOverlay();
+        }
+
         function updateHoverOverlay(dt) {
           let activeStar = null;
           if (!camRig.isDragging) {
+            // The sky wins while the pointer is on it, then the row being
+            // hovered, then the pin, then a touch tap. A pin therefore shows
+            // through empty sky but yields to a star actually under the
+            // pointer, which is what "pinned" should mean.
             if (pointer.overCanvas) {
               activeStar = findNearestStar(pointer.x, pointer.y);
-            } else if (pointer.touchSelectedNode && pointer.touchSelectedNode.onScreen) {
+            }
+            if (!activeStar && pointer.listSelectedNode && pointer.listSelectedNode.onScreen) {
+              activeStar = pointer.listSelectedNode;
+            }
+            if (!activeStar && pointer.pinnedNode && pointer.pinnedNode.onScreen) {
+              activeStar = pointer.pinnedNode;
+            }
+            if (!activeStar && pointer.touchSelectedNode && pointer.touchSelectedNode.onScreen) {
               activeStar = pointer.touchSelectedNode;
             }
           }
@@ -4922,8 +5151,7 @@
           document.addEventListener("pointermove", function (e) {
             if (e.target !== canvasEl) {
               pointer.overCanvas = false;
-              pointer.hoveredNode = null;
-              clearHoverOverlay();
+              releaseHoverOverlay();
             }
           });
 
@@ -4948,16 +5176,17 @@
 
           canvasEl.addEventListener("pointerleave", function () {
             pointer.overCanvas = false;
-            pointer.hoveredNode = null;
-            clearHoverOverlay();
+            releaseHoverOverlay();
           });
 
           window.addEventListener("blur", function () {
             camRig.isDragging = false;
             pointer.overCanvas = false;
-            pointer.hoveredNode = null;
             pointer.touchSelectedNode = null;
-            clearHoverOverlay();
+            // The pointer is gone, so a row hover is over; a pin is a decision
+            // and survives Alt-Tab.
+            pointer.listSelectedNode = null;
+            releaseHoverOverlay();
           });
 
           canvasEl.addEventListener("wheel", function (e) {
@@ -5414,6 +5643,10 @@
               // the HUD. Caps Lock leaves shiftKey false, so "H" still works.
               e.preventDefault();
               setCinema(!appState.cinema, true);
+            } else if (e.key === "Escape" && pointer.pinnedNode) {
+              // Escape sheds one thing at a time: the pin first, the HUD after.
+              e.preventDefault();
+              if (typeof LeftPanel !== "undefined") LeftPanel.clearPin();
             } else if (e.key === "Escape" && appState.cinema) {
               e.preventDefault();
               setCinema(false, true);
