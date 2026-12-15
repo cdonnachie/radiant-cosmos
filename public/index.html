@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Radiant Cosmos // Galactic UTXO Telemetry</title>
 
   <!-- Typography: Inter & JetBrains Mono -->
@@ -228,50 +228,6 @@
        ========================================================================= -->
   <footer class="eve-hud-dock">
     <!-- Left Wing: 2-Button EVE Telemetry Control Rack -->
-    <div class="eve-mod-rack--left" role="group" aria-label="Left Telemetry Views">
-      <button id="btn-left-market" type="button"
-              class="eve-mod-slot eve-mod-slot--mkt"
-              aria-label="Radiant Market Summary" aria-pressed="false">
-        <!-- Market Telemetry Chart Icon -->
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 3v18h18v-2H5V3H3zm15.7 5.3-1.4-1.4-4.3 4.3-2.5-2.5-4.2 4.2 1.4 1.4 2.8-2.8 2.5 2.5 5.7-5.7z"/>
-        </svg>
-        <span class="eve-mod-tag">MKT</span>
-      </button>
-
-      <button id="btn-left-stream" type="button"
-              class="eve-mod-slot eve-mod-slot--stm"
-              aria-label="UTXO Transaction Stream" aria-pressed="false">
-        <!-- Live Stream List Icon -->
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h10v2H4v-2zm13.5-1.5L21 18l-3.5 3.5-1.4-1.4 1.1-1.1H14v-2h3.2l-1.1-1.1 1.4-1.4z"/>
-        </svg>
-        <span class="eve-mod-tag">UTXO</span>
-      </button>
-
-      <button id="btn-left-activity" type="button"
-              class="eve-mod-slot eve-mod-slot--act"
-              aria-label="7-Day Blockchain Activity" aria-pressed="false">
-        <!-- 7-Day Activity Bar Chart Icon -->
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="13" width="4" height="8" rx="1"></rect>
-          <rect x="10" y="8" width="4" height="13" rx="1"></rect>
-          <rect x="17" y="4" width="4" height="17" rx="1"></rect>
-        </svg>
-        <span class="eve-mod-tag">ACT</span>
-      </button>
-
-      <button id="btn-left-richlist" type="button"
-              class="eve-mod-slot eve-mod-slot--rch"
-              aria-label="Top 100 Richlist" aria-pressed="false">
-        <!-- Crown: the top of the list -->
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 16 3 7l5.5 4L12 5l3.5 6L21 7l-2 9H5z"/>
-          <rect x="5" y="18" width="14" height="2" rx="0.6"></rect>
-        </svg>
-        <span class="eve-mod-tag">RICH</span>
-      </button>
-    </div>
 
     <div id="traffic-meter-shell" class="eve-core-housing eve-core-housing--traffic">
       <svg id="traffic-meter-svg" class="eve-core-svg" viewBox="0 0 164 164" aria-label="Traffic 4-Layer Tactical Meter">
@@ -407,66 +363,117 @@
       <div class="eve-incl-capsule"><span id="stat-incl">60° INCL</span></div>
     </div>
 
-    <!-- Right Wing: EVE 2x3 Circular Module Link Rack -->
-    <nav class="eve-mod-rack" aria-label="Radiant Ecosystem Links">
-      <!-- High Row: X Channels & Radiant Core -->
-      <div class="eve-mod-row">
-        <a href="https://x.com/RXD_Community" target="_blank" rel="noopener noreferrer"
-           class="eve-mod-slot eve-mod-slot--xcom" data-tip="X • @RXD_Community" aria-label="RXD Community on X">
+    <!-- Both racks sit in one wrapper so a phone can scroll all ten slots
+         as a single strip. At every wider size the wrapper is
+         display:contents, so the racks stay direct children of the dock and
+         keep the absolute positioning that flanks it. -->
+    <div class="eve-mod-strip">
+      <div class="eve-mod-rack--left" role="group" aria-label="Left Telemetry Views">
+        <button id="btn-left-market" type="button"
+                class="eve-mod-slot eve-mod-slot--mkt"
+                aria-label="Radiant Market Summary" aria-pressed="false">
+          <!-- Market Telemetry Chart Icon -->
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+            <path d="M3 3v18h18v-2H5V3H3zm15.7 5.3-1.4-1.4-4.3 4.3-2.5-2.5-4.2 4.2 1.4 1.4 2.8-2.8 2.5 2.5 5.7-5.7z"/>
           </svg>
-          <span class="eve-mod-tag">COM</span>
-        </a>
+          <span class="eve-mod-tag">MKT</span>
+        </button>
 
-        <a href="https://x.com/Planet_Radiant" target="_blank" rel="noopener noreferrer"
-           class="eve-mod-slot eve-mod-slot--xpln" data-tip="X • @Planet_Radiant" aria-label="Planet Radiant on X">
+        <button id="btn-left-stream" type="button"
+                class="eve-mod-slot eve-mod-slot--stm"
+                aria-label="UTXO Transaction Stream" aria-pressed="false">
+          <!-- Live Stream List Icon -->
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+            <path d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h10v2H4v-2zm13.5-1.5L21 18l-3.5 3.5-1.4-1.4 1.1-1.1H14v-2h3.2l-1.1-1.1 1.4-1.4z"/>
           </svg>
-          <span class="eve-mod-tag">PLN</span>
-        </a>
+          <span class="eve-mod-tag">UTXO</span>
+        </button>
 
-        <a href="https://radiantcore.org/" target="_blank" rel="noopener noreferrer"
-           class="eve-mod-slot eve-mod-slot--core" data-tip="Radiant Core • radiantcore.org" aria-label="Radiant Core">
-          <!-- Hexagonal Node Core Icon -->
+        <button id="btn-left-activity" type="button"
+                class="eve-mod-slot eve-mod-slot--act"
+                aria-label="7-Day Blockchain Activity" aria-pressed="false">
+          <!-- 7-Day Activity Bar Chart Icon -->
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2 3.5 6.9v10.2L12 22l8.5-4.9V6.9L12 2zm0 2.3 6.4 3.7v7.4L12 19.1l-6.4-3.7V8L12 4.3zm0 3.7a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/>
+            <rect x="3" y="13" width="4" height="8" rx="1"></rect>
+            <rect x="10" y="8" width="4" height="13" rx="1"></rect>
+            <rect x="17" y="4" width="4" height="17" rx="1"></rect>
           </svg>
-          <span class="eve-mod-tag">CORE</span>
-        </a>
+          <span class="eve-mod-tag">ACT</span>
+        </button>
+
+        <button id="btn-left-richlist" type="button"
+                class="eve-mod-slot eve-mod-slot--rch"
+                aria-label="Top 100 Richlist" aria-pressed="false">
+          <!-- Crown: the top of the list -->
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 16 3 7l5.5 4L12 5l3.5 6L21 7l-2 9H5z"/>
+            <rect x="5" y="18" width="14" height="2" rx="0.6"></rect>
+          </svg>
+          <span class="eve-mod-tag">RICH</span>
+        </button>
       </div>
 
-      <!-- Mid Row (Staggered): Radiant Blockchain & Block Explorers -->
-      <div class="eve-mod-row eve-mod-row--lower">
-        <a href="https://radiantblockchain.org/" target="_blank" rel="noopener noreferrer"
-           class="eve-mod-slot eve-mod-slot--org" data-tip="Radiant Blockchain • radiantblockchain.org" aria-label="Radiant Blockchain">
-          <!-- Orbital Network Globe Icon -->
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7.9 9h-3.1a15.3 15.3 0 0 0-1.3-5.1A8.03 8.03 0 0 1 19.9 11zM12 4.1c1 1.4 1.9 3.9 2.2 6.9H9.8c.3-3 1.2-5.5 2.2-6.9zM4.1 13h3.1c.2 1.9.7 3.7 1.3 5.1A8.03 8.03 0 0 1 4.1 13zm3.1-2H4.1a8.03 8.03 0 0 1 4.4-5.1A15.3 15.3 0 0 0 7.2 11zm4.8 8.9c-1-1.4-1.9-3.9-2.2-6.9h4.4c-.3 3-1.2 5.5-2.2 6.9zm3.5-1.8c.6-1.4 1.1-3.2 1.3-5.1h3.1a8.03 8.03 0 0 1-4.4 5.1z"/>
-          </svg>
-          <span class="eve-mod-tag">ORG</span>
-        </a>
+      <!-- Right Wing: EVE 2x3 Circular Module Link Rack -->
+      <nav class="eve-mod-rack" aria-label="Radiant Ecosystem Links">
+        <!-- High Row: X Channels & Radiant Core -->
+        <div class="eve-mod-row">
+          <a href="https://x.com/RXD_Community" target="_blank" rel="noopener noreferrer"
+             class="eve-mod-slot eve-mod-slot--xcom" data-tip="X • @RXD_Community" aria-label="RXD Community on X">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+            </svg>
+            <span class="eve-mod-tag">COM</span>
+          </a>
 
-        <a href="https://radiantexplorer.com/" target="_blank" rel="noopener noreferrer"
-           class="eve-mod-slot eve-mod-slot--exp1" data-tip="Radiant Explorer • radiantexplorer.com" aria-label="Radiant Explorer">
-          <!-- Block Explorer Cube & Reticle Icon -->
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M10.5 3a7.5 7.5 0 1 0 4.65 13.38l4.74 4.73 1.41-1.41-4.73-4.74A7.5 7.5 0 0 0 10.5 3zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zm0 2-3 1.75v3.5L10.5 14l3-1.75v-3.5L10.5 7z"/>
-          </svg>
-          <span class="eve-mod-tag">EXP</span>
-        </a>
+          <a href="https://x.com/Planet_Radiant" target="_blank" rel="noopener noreferrer"
+             class="eve-mod-slot eve-mod-slot--xpln" data-tip="X • @Planet_Radiant" aria-label="Planet Radiant on X">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+            </svg>
+            <span class="eve-mod-tag">PLN</span>
+          </a>
 
-        <a href="https://rxdexplorer.com/" target="_blank" rel="noopener noreferrer"
-           class="eve-mod-slot eve-mod-slot--exp2" data-tip="RXD Explorer • rxdexplorer.com" aria-label="RXD Explorer">
-          <!-- Telemetry Radar Scanner Icon -->
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2a10 10 0 1 0 10 10h-2a8 8 0 1 1-8-8V2zm0 4a6 6 0 1 0 6 6h-2a4 4 0 1 1-4-4V6zm1 4.59L17.95 5.64l1.41 1.41-4.95 4.95A2 2 0 1 1 12 10c.37 0 .72.1 1 .28v.31z"/>
-          </svg>
-          <span class="eve-mod-tag">RXD</span>
-        </a>
-      </div>
-    </nav>
+          <a href="https://radiantcore.org/" target="_blank" rel="noopener noreferrer"
+             class="eve-mod-slot eve-mod-slot--core" data-tip="Radiant Core • radiantcore.org" aria-label="Radiant Core">
+            <!-- Hexagonal Node Core Icon -->
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2 3.5 6.9v10.2L12 22l8.5-4.9V6.9L12 2zm0 2.3 6.4 3.7v7.4L12 19.1l-6.4-3.7V8L12 4.3zm0 3.7a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/>
+            </svg>
+            <span class="eve-mod-tag">CORE</span>
+          </a>
+        </div>
+
+        <!-- Mid Row (Staggered): Radiant Blockchain & Block Explorers -->
+        <div class="eve-mod-row eve-mod-row--lower">
+          <a href="https://radiantblockchain.org/" target="_blank" rel="noopener noreferrer"
+             class="eve-mod-slot eve-mod-slot--org" data-tip="Radiant Blockchain • radiantblockchain.org" aria-label="Radiant Blockchain">
+            <!-- Orbital Network Globe Icon -->
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7.9 9h-3.1a15.3 15.3 0 0 0-1.3-5.1A8.03 8.03 0 0 1 19.9 11zM12 4.1c1 1.4 1.9 3.9 2.2 6.9H9.8c.3-3 1.2-5.5 2.2-6.9zM4.1 13h3.1c.2 1.9.7 3.7 1.3 5.1A8.03 8.03 0 0 1 4.1 13zm3.1-2H4.1a8.03 8.03 0 0 1 4.4-5.1A15.3 15.3 0 0 0 7.2 11zm4.8 8.9c-1-1.4-1.9-3.9-2.2-6.9h4.4c-.3 3-1.2 5.5-2.2 6.9zm3.5-1.8c.6-1.4 1.1-3.2 1.3-5.1h3.1a8.03 8.03 0 0 1-4.4 5.1z"/>
+            </svg>
+            <span class="eve-mod-tag">ORG</span>
+          </a>
+
+          <a href="https://radiantexplorer.com/" target="_blank" rel="noopener noreferrer"
+             class="eve-mod-slot eve-mod-slot--exp1" data-tip="Radiant Explorer • radiantexplorer.com" aria-label="Radiant Explorer">
+            <!-- Block Explorer Cube & Reticle Icon -->
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10.5 3a7.5 7.5 0 1 0 4.65 13.38l4.74 4.73 1.41-1.41-4.73-4.74A7.5 7.5 0 0 0 10.5 3zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11zm0 2-3 1.75v3.5L10.5 14l3-1.75v-3.5L10.5 7z"/>
+            </svg>
+            <span class="eve-mod-tag">EXP</span>
+          </a>
+
+          <a href="https://rxdexplorer.com/" target="_blank" rel="noopener noreferrer"
+             class="eve-mod-slot eve-mod-slot--exp2" data-tip="RXD Explorer • rxdexplorer.com" aria-label="RXD Explorer">
+            <!-- Telemetry Radar Scanner Icon -->
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2a10 10 0 1 0 10 10h-2a8 8 0 1 1-8-8V2zm0 4a6 6 0 1 0 6 6h-2a4 4 0 1 1-4-4V6zm1 4.59L17.95 5.64l1.41 1.41-4.95 4.95A2 2 0 1 1 12 10c.37 0 .72.1 1 .28v.31z"/>
+            </svg>
+            <span class="eve-mod-tag">RXD</span>
+          </a>
+        </div>
+      </nav>
+    </div>
 
   </footer>
   <canvas id="eve-nebula-bg" class="eve-nebula-bg" aria-hidden="true"></canvas>
@@ -904,6 +911,24 @@
           return !!(_reducedMotionQuery && _reducedMotionQuery.matches);
         }
 
+        // A phone has no pointer to hover with and no Shift to hold, so the
+        // card has to say something that can actually be done there.
+        const _touchOnlyQuery = typeof window.matchMedia === "function"
+          ? window.matchMedia("(hover: none)")
+          : null;
+        function isTouchOnly() {
+          return !!(_touchOnlyQuery && _touchOnlyQuery.matches);
+        }
+
+        // Mirrors the phone breakpoint in cosmos.css, where the telemetry card
+        // stops being a parked panel and becomes a sheet that a tap summons.
+        const _phoneQuery = typeof window.matchMedia === "function"
+          ? window.matchMedia("(max-width: 760px)")
+          : null;
+        function isPhoneLayout() {
+          return !!(_phoneQuery && _phoneQuery.matches);
+        }
+
         // === COMPOSITION FRAMING =============================================
         // The cockpit chrome covers a fixed band at the bottom of the window --
         // the dock, its two button racks and the market / telemetry panels --
@@ -998,7 +1023,12 @@
           return true;
         }
 
-        const CHROME_SELECTORS = ["header", ".eve-hud-dock", "#eve-sys-box", "#eve-left-box"];
+        // Only chrome that lies across the window earns an inset, and neither
+        // side panel ever does: on a desktop they sit clear of the centre line,
+        // and on a phone they are sheets that rise over the dock, which is
+        // already counted. Listing them would make the galaxy jump every time
+        // one opened.
+        const CHROME_SELECTORS = ["header", ".eve-hud-dock"];
 
         /**
          * Reads the chrome's real geometry instead of hard-coding heights, so
@@ -4503,7 +4533,9 @@
               title: "Radiant Cosmos // Orbital View",
               // The card clamps this to two lines, so the hint has to earn its room:
               // the reveal is the only thing here that is not discoverable by pointing.
-              desc: "Hover a star node or module slot to inspect it. Hold Shift to reveal every node.",
+              desc: isTouchOnly()
+                ? "Tap a star node or module slot to inspect it here."
+                : "Hover a star node or module slot to inspect it. Hold Shift to reveal every node.",
               rows: [
                 ["NETWORK", "Radiant (RXD) Layer-1", false],
                 ["FLOW MODE", "Direct Sender \u2192 Receiver", true]
@@ -4514,7 +4546,9 @@
           function showIdle() {
             setSource("idle");
             activeNode = null;
-            if (!appState.cinema) {
+            // A phone keeps this panel summoned rather than parked, so the
+            // same deferral applies there in every mode, not only in cinema.
+            if (!appState.cinema && !isPhoneLayout()) {
               renderStandbyCard();
               return;
             }

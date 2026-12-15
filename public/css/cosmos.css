@@ -924,8 +924,12 @@
 
     /* The visor runs the full width of a narrow window, so keep its right end
        clear of the toggle. */
+    /* body, to outrank the sm:px-5 utility on the same element: Tailwind is
+       injected after this sheet and matches with equal specificity, so this
+       rule never took. The visor kept its 20px inset and the HUD toggle sat
+       on top of the mode switch. */
     @media (max-width: 1320px) {
-      .top-visor-shell { padding-right: 58px; }
+      body .top-visor-shell { padding-right: 58px; }
     }
 
     /* Each piece leaves by its own edge rather than fading where it stands, so
@@ -1086,4 +1090,266 @@
 
     @media (prefers-reduced-motion: reduce) {
       .eve-rich-row { transition: none; }
+    }
+
+    /* =====================================================================
+       PHONE LAYOUT
+       The desktop dock is three clusters that want about 1100px of width:
+       two 162px gauges with a rack of slots flanking each side. At 390px
+       both racks were pushed clean off the screen and the telemetry panel
+       landed on top of the capacitor gauge, so ten controls -- every
+       telemetry view and every ecosystem link -- could not be reached at
+       all. A phone gets a different arrangement rather than a smaller copy
+       of that one: the gauges stay, the ten slots become one scrolling
+       strip beneath them, and both side panels become sheets that rise
+       from the bottom edge instead of columns beside a dock there is no
+       room beside.
+       ===================================================================== */
+
+    /* The wrapper exists only for the phone strip; everywhere else it must
+       leave the racks as direct children of the dock, which is what their
+       absolute positioning is measured against. */
+    .eve-mod-strip { display: contents; }
+
+    @media (max-width: 760px) {
+      /* --- Visor: two rows instead of four ------------------------------ */
+      body .top-visor-shell {
+        padding: 7px 52px 7px 10px;
+        gap: 6px 8px;
+      }
+      /* The subtitle only restates what the DEMO/LIVE pill already says. */
+      body .top-visor-shell #adapter-subtext { display: none; }
+      /* Brand and counters stack above a single line holding the filters and
+         the mode toggle. Without min-width:0 that filter row refuses to go
+         below its content width, which pushed the mode toggle onto a fourth
+         line of its own and was most of why the visor stood 142px tall. */
+      body .top-visor-shell > div:nth-child(1) { flex: 1 1 100%; gap: 3px 10px; }
+      /* flex-basis 0, not auto: a wrapping flex line is broken on each item's
+         hypothetical size, so with its content width as the basis this row
+         still pushed the mode toggle onto a line of its own however freely it
+         was allowed to shrink afterwards. */
+      body .top-visor-shell > div:nth-child(2) {
+        flex: 1 1 0;
+        min-width: 0;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 1px;
+        /* Four filters do not fit beside the mode toggle, so the row scrolls
+           and fades at its ends to say there is more of it. */
+        -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 16px), transparent 100%);
+        mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 16px), transparent 100%);
+      }
+      body .top-visor-shell > div:nth-child(2)::-webkit-scrollbar { display: none; }
+      body .top-visor-shell > div:nth-child(3) { flex: 0 0 auto; }
+
+      /* 24px was under the tap-target minimum on a touch screen. */
+      body .top-visor-shell .asset-pill,
+      body .top-visor-shell #btn-mode-demo,
+      body .top-visor-shell #btn-mode-live {
+        min-height: 32px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        flex: 0 0 auto;
+      }
+
+      /* --- Dock: gauges over a scrolling strip of every slot ------------- */
+      body .eve-hud-dock {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: auto;
+        transform: none;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-areas:
+          "traffic capacitor"
+          "strip   strip";
+        justify-items: center;
+        /* Each gauge hangs its UTC / inclination capsule 8px below itself, so
+           the row gap has to clear that or the capsules land on the strip. */
+        gap: 11px 10px;
+        padding: 5px 6px calc(5px + env(safe-area-inset-bottom, 0px));
+      }
+      body .eve-hud-dock #traffic-meter-shell { grid-area: traffic; }
+      body .eve-hud-dock #capacitor-shell { grid-area: capacitor; }
+      body .eve-hud-dock .eve-mod-strip { grid-area: strip; }
+
+      /* The readouts inside keep their own type sizes, so the gauges lose
+         ring area rather than legibility. */
+      body .eve-core-housing { width: 98px; height: 98px; }
+
+      body .eve-mod-strip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        padding: 2px 6px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+        pointer-events: auto;
+        /* Ten slots are wider than any phone, so the ends fade to say so. */
+        -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+        mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+      }
+      body .eve-mod-strip::-webkit-scrollbar { display: none; }
+
+      /* Both racks flatten into that one line. */
+      body .eve-mod-rack,
+      body .eve-mod-rack--left {
+        position: static;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        left: auto;
+        right: auto;
+        top: auto;
+        transform: none;
+        grid-template-columns: none;
+      }
+      body .eve-mod-rack .eve-mod-row { display: contents; }
+      body .eve-mod-rack .eve-mod-row--lower { padding-left: 0; }
+      body .eve-mod-slot { flex: 0 0 auto; }
+
+      /* --- Both panels become sheets off the bottom edge ----------------- */
+      body .eve-sys-box,
+      body .eve-left-box {
+        left: 8px;
+        right: 8px;
+        width: auto;
+        bottom: 8px;
+      }
+
+      /* There is no hover on a phone, so a permanently parked telemetry card
+         would only be sitting on the gauges. It is summoned by a tap and
+         goes away again, which is what cinema mode already does on desktop. */
+      body .eve-sys-box {
+        z-index: 34;
+        max-height: 46vh;
+        opacity: 0;
+        visibility: hidden;
+        transform: translate3d(0, calc(100% + 16px), 0);
+        transition-delay: 0s, 0s, 0.34s, 0s, 0s;
+      }
+      body.is-inspecting .eve-sys-box {
+        opacity: 1;
+        visibility: visible;
+        transform: translate3d(0, 0, 0);
+        transition-delay: 0s;
+      }
+
+      body .eve-left-box { z-index: 35; max-height: 62vh; overflow-y: auto; }
+
+      /* 22px rows are a desktop density. A finger needs more. */
+      body .eve-rich-row {
+        padding: 8px 8px;
+        font-size: 10.5px;
+        gap: 9px;
+      }
+      body .eve-rich-rank { font-size: 9.5px; }
+
+      /* Both sheets are anchored to the same edge, so the list would bury the
+         telemetry card. While the list is up it is the thing being read, and
+         the row already carries the wallet's rank, address and holding; the
+         star it points at still lights in the sky above the sheet. */
+      body #eve-left-box:not(.is-hidden) ~ #eve-sys-box {
+        opacity: 0;
+        visibility: hidden;
+        transform: translate3d(0, calc(100% + 16px), 0);
+      }
+      body .eve-left-box.is-hidden,
+      body.is-cinema .eve-left-box {
+        transform: translate3d(0, calc(100% + 16px), 0);
+      }
+      body .eve-left-rich { max-height: 38vh; }
+
+      /* Cinema parks the dock below the bottom edge rather than the desktop
+         card's own height, which is no longer what it is standing on. */
+      body.is-cinema .eve-hud-dock { transform: translateY(100%); }
+      body.is-cinema .eve-sys-box { transform: translate3d(0, calc(100% + 16px), 0); }
+    }
+
+    /* A phone on its side has the width but none of the height: the visor and
+       the dock between them were leaving the galaxy a 127px slit. Everything
+       goes on one line and the gauges shrink again. */
+    @media (max-height: 540px) and (orientation: landscape) {
+      body .top-visor-shell { padding-top: 5px; padding-bottom: 5px; gap: 5px 10px; }
+      body .top-visor-shell #adapter-subtext { display: none; }
+
+      body .eve-hud-dock {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: auto;
+        transform: none;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 10px;
+        /* The capsules hang 8px below their gauges and would be cut off by the
+           bottom edge of a window this short. */
+        padding: 4px 8px calc(12px + env(safe-area-inset-bottom, 0px));
+      }
+      body .eve-core-housing { width: 92px; height: 92px; flex: 0 0 auto; }
+      body .eve-mod-strip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow-x: auto;
+        scrollbar-width: none;
+        pointer-events: auto;
+        -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+        mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+      }
+      body .eve-mod-strip::-webkit-scrollbar { display: none; }
+      body .eve-mod-rack,
+      body .eve-mod-rack--left {
+        position: static;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        left: auto;
+        right: auto;
+        top: auto;
+        transform: none;
+        grid-template-columns: none;
+      }
+      body .eve-mod-rack .eve-mod-row { display: contents; }
+      body .eve-mod-rack .eve-mod-row--lower { padding-left: 0; }
+      body .eve-mod-slot { flex: 0 0 auto; }
+
+      body .eve-left-box { max-height: 76vh; left: 8px; width: min(340px, 44vw); }
+      body .eve-left-rich { max-height: 44vh; }
+
+      /* Parked, this card covered the last two slots of the strip. A screen
+         this short has no room to set aside for it, so it is summoned by a tap
+         and overlays while it is read, as it does in portrait. */
+      body .eve-sys-box {
+        left: auto;
+        right: 8px;
+        bottom: 8px;
+        width: min(340px, 44vw);
+        max-height: 70vh;
+        opacity: 0;
+        visibility: hidden;
+        transform: translate3d(calc(100% + 16px), 0, 0);
+        transition-delay: 0s, 0s, 0.34s, 0s, 0s;
+      }
+      body.is-inspecting .eve-sys-box {
+        opacity: 1;
+        visibility: visible;
+        transform: translate3d(0, 0, 0);
+        transition-delay: 0s;
+      }
+      body #eve-left-box:not(.is-hidden) ~ #eve-sys-box {
+        opacity: 0;
+        visibility: hidden;
+        transform: translate3d(calc(100% + 16px), 0, 0);
+      }
     }
