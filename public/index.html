@@ -215,7 +215,7 @@
        window back to the galaxy. This control sits outside the chrome and stays
        put in both states, because once the HUD is down it is the only way back. -->
   <button id="btn-cinema" type="button" class="eve-cinema-toggle"
-          aria-label="Hide interface" aria-pressed="false" title="Hide interface (H)">
+          aria-label="Hide HUD" aria-pressed="false" title="Hide HUD (H)">
     <svg class="eve-cinema-icon" viewBox="0 0 24 24" aria-hidden="true">
       <path class="eve-cinema-enter" d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/>
       <path class="eve-cinema-exit" d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/>
@@ -1005,14 +1005,21 @@
             }
           }
           const cap = h * 0.45;
+          // The visor stays up in cinema mode, so its inset is always current.
+          // The bottom pieces are parked off-screen or mid-slide while the HUD
+          // is down, which would read as "no chrome at all": keep the last
+          // measurement taken with the dock in place and let
+          // computeViewFrameTargets() substitute zero while it is away.
           viewFrame.topInset = clamp(top > 0.0 ? top + FRAME_CHROME_PAD : 0.0, 0.0, cap);
-          viewFrame.bottomInset = clamp(bottom > 0.0 ? bottom + FRAME_CHROME_PAD : 0.0, 0.0, cap);
+          if (!appState.cinema) {
+            viewFrame.bottomInset = clamp(bottom > 0.0 ? bottom + FRAME_CHROME_PAD : 0.0, 0.0, cap);
+          }
         }
 
         function computeViewFrameTargets() {
           const w = Math.max(1, window.innerWidth);
           const h = Math.max(1, window.innerHeight);
-          const top = appState.cinema ? 0.0 : viewFrame.topInset;
+          const top = viewFrame.topInset;
           const bottom = appState.cinema ? 0.0 : viewFrame.bottomInset;
 
           viewFrame.safeTop = top;
@@ -4182,6 +4189,27 @@
 
           let activeSource = "idle"; // "idle" | "hud" | "galaxy"
           let activeNode = null;
+
+          // Cinema mode keeps this panel out of the way until there is
+          // something in it, so the rest of the page has to be able to tell
+          // standby from a live reading. Every change of source goes through
+          // here for that reason.
+          let idleHideTimer = 0;
+          function setSource(src) {
+            activeSource = src;
+            clearTimeout(idleHideTimer);
+            if (src !== "idle") {
+              document.body.classList.add("is-inspecting");
+              return;
+            }
+            // Sweeping the pointer across the galaxy crosses empty sky between
+            // stars. Dropping the panel on every one of those gaps would make
+            // it pump in and out, so going quiet waits for the pointer to
+            // actually settle on nothing.
+            idleHideTimer = setTimeout(function () {
+              document.body.classList.remove("is-inspecting");
+            }, 260);
+          }
           let lastRenderKey = "";
           let legacyPopupHidden = false;
 
@@ -4237,7 +4265,7 @@
           }
 
           function showIdle() {
-            activeSource = "idle";
+            setSource("idle");
             activeNode = null;
             const modeTag = appState.mode === "live" ? "LIVE LINK" : "SIMULATION";
             render({
@@ -4412,8 +4440,8 @@
               const href = el.getAttribute("href");
               const spec = moduleSpecs[href];
               if (!spec) return;
-              el.addEventListener("mouseenter", function () { activeSource = "hud"; render(spec, "mod:" + href); });
-              el.addEventListener("focus",      function () { activeSource = "hud"; render(spec, "mod:" + href); });
+              el.addEventListener("mouseenter", function () { setSource("hud"); render(spec, "mod:" + href); });
+              el.addEventListener("focus",      function () { setSource("hud"); render(spec, "mod:" + href); });
               el.addEventListener("mouseleave", showIdle);
               el.addEventListener("blur",       showIdle);
             });
@@ -4429,7 +4457,7 @@
               const info = filterSpecs[key];
               if (!info) return;
               el.addEventListener("mouseenter", function () {
-                activeSource = "hud";
+                setSource("hud");
                 const isActive = el.classList.contains("active");
                 render({
                   accent: info.accent,
@@ -4453,7 +4481,7 @@
             // Automatically sync hovered galaxy star directly from pointer state
             const hovered = (typeof pointer !== "undefined" && pointer) ? pointer.hoveredNode : null;
             if (hovered) {
-              activeSource = "galaxy";
+              setSource("galaxy");
               activeNode = hovered;
               if (window.CosmosLive && typeof window.CosmosLive.probe === "function") {
                 window.CosmosLive.probe(hovered);
@@ -4472,7 +4500,7 @@
             hideLegacyGalaxyPopup();
             if (activeSource === "hud") return;
             if (node) {
-              activeSource = "galaxy";
+              setSource("galaxy");
               activeNode = node;
               if (window.CosmosLive && typeof window.CosmosLive.probe === "function") {
                 window.CosmosLive.probe(node);
@@ -5195,8 +5223,10 @@
           // window. H and Escape work as well as the button, because a
           // collapsed HUD leaves nothing else to aim at.
           const cinemaBtnEl = document.getElementById("btn-cinema");
+          // The visor is deliberately not in this list: it carries the block
+          // height, mempool count and the asset filters, which are worth
+          // keeping while the galaxy has the rest of the window.
           const cinemaRegionEls = [
-            document.querySelector("header"),
             document.querySelector(".eve-hud-dock"),
             document.getElementById("eve-sys-box")
           ].filter(Boolean);
@@ -5211,7 +5241,7 @@
               cinemaRegionEls[i].setAttribute("aria-hidden", String(on));
             }
             if (cinemaBtnEl) {
-              const label = on ? "Show interface" : "Hide interface";
+              const label = on ? "Show HUD" : "Hide HUD";
               cinemaBtnEl.setAttribute("aria-pressed", String(on));
               cinemaBtnEl.setAttribute("aria-label", label);
               cinemaBtnEl.setAttribute("title", label + " (H)");
@@ -5246,7 +5276,7 @@
 
             try { localStorage.setItem(CINEMA_STORAGE_KEY, on ? "1" : "0"); } catch (_) {}
             if (announce) {
-              showToast(on ? "Interface hidden \u2014 press H or Esc to restore" : "Interface restored", 2600);
+              showToast(on ? "HUD hidden \u2014 press H or Esc to restore" : "HUD restored", 2600);
             }
           }
 
@@ -5291,7 +5321,7 @@
           camera.aspect = w / h;
           // The chrome's share of a short window is far larger than of a tall
           // one, so the framing is re-solved on every resize.
-          if (!appState.cinema) measureChromeInsets();
+          measureChromeInsets();
           computeViewFrameTargets();
           applyFrameShear();
           sharedUniforms.uPixelRatio.value = pr;

@@ -908,10 +908,6 @@
     body.is-cinema .eve-cinema-exit { display: block; }
     body.is-cinema .eve-cinema-enter { display: none; }
 
-    /* Dimmed once the sky is clear, so the one piece of chrome left does not
-       sit on top of the view -- but never so faint it cannot be found. */
-    body.is-cinema .eve-cinema-toggle { opacity: 0.4; }
-
     /* The visor runs the full width of a narrow window, so keep its right end
        clear of the toggle. */
     @media (max-width: 1320px) {
@@ -920,9 +916,12 @@
 
     /* Each piece leaves by its own edge rather than fading where it stands, so
        nothing lingers as a ghost over the galaxy. The camera framing follows:
-       with the insets gone, viewFrame stops pulling the camera back and the
-       galaxy glides up to fill the window (see COMPOSITION FRAMING). */
-    header,
+       with the bottom inset gone, viewFrame stops pulling the camera back and
+       the galaxy glides down to fill the window (see COMPOSITION FRAMING).
+
+       The visor is not collapsed. It carries the block height, the mempool
+       count and the asset filters -- live readings worth keeping -- and it
+       costs only the 56px band the framing already accounts for. */
     .eve-hud-dock {
       transition:
         transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
@@ -930,9 +929,7 @@
         visibility 0s linear 0s;
     }
 
-    body.is-cinema header,
     body.is-cinema .eve-hud-dock,
-    body.is-cinema .eve-sys-box,
     body.is-cinema .eve-left-box {
       opacity: 0;
       visibility: hidden;
@@ -941,19 +938,34 @@
       transition-delay: 0s, 0s, 0.34s;
     }
 
-    body.is-cinema header { transform: translateY(-120%); }
     body.is-cinema .eve-hud-dock { transform: translateX(-50%) translateY(135%); }
-    body.is-cinema .eve-sys-box { transform: translate3d(calc(100% + 48px), 0, 0); }
     body.is-cinema .eve-left-box { transform: translate3d(calc(-100% - 48px), 0, 0); }
 
+    /* The telemetry panel is summoned rather than parked. With the HUD down it
+       waits off the right edge and slides in only while something is actually
+       being read -- a star under the pointer, or an asset filter in the visor
+       -- so a standby card is never left sitting over the galaxy. SystemBox
+       sets body.is-inspecting whenever its source is anything but idle. */
+    body.is-cinema .eve-sys-box {
+      opacity: 0;
+      visibility: hidden;
+      transform: translate3d(calc(100% + 48px), 0, 0);
+      transition-delay: 0s, 0s, 0.34s, 0s, 0s;
+    }
+
+    body.is-cinema.is-inspecting .eve-sys-box {
+      opacity: 1;
+      visibility: visible;
+      transform: translate3d(0, 0, 0);
+      transition-delay: 0s;
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      header,
       .eve-hud-dock,
       .eve-sys-box,
       .eve-left-box,
       .eve-cinema-toggle { transition: none; }
-      body.is-cinema header,
       body.is-cinema .eve-hud-dock,
-      body.is-cinema .eve-sys-box,
-      body.is-cinema .eve-left-box { transition-delay: 0s; }
+      body.is-cinema .eve-left-box,
+      body.is-cinema .eve-sys-box { transition-delay: 0s; }
     }
