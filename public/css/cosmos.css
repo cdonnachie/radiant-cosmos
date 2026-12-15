@@ -815,6 +815,41 @@
     .eve-mod-slot--act { --slot-accent: #5ee0a8; }
 
     /* =====================================================================
+       NARROW-WINDOW DOCK FIT
+       The right rack carries six slots to the left rack's three, so the dock
+       cluster reaches 61px further right of centre than left. Below about
+       1390px that puts its outer edge under the telemetry panel -- at
+       1280x720 the two overlapped by 37px. Folding the rack to two columns
+       costs nothing vertically (three 44px rows plus 8px gaps is 148px, still
+       inside the dock's 162px band, so the framing insets do not move) and
+       buys back 61px, which is more than the overlap.
+       ===================================================================== */
+    @media (max-width: 1440px) {
+      .eve-mod-rack {
+        display: grid;
+        grid-template-columns: repeat(2, auto);
+        gap: 8px 10px;
+        justify-items: center;
+      }
+
+      /* The two rows are markup grouping, not layout: hand their slots
+         straight to the grid so it can regroup them two at a time. */
+      .eve-mod-rack .eve-mod-row { display: contents; }
+
+      /* The staggered lower row reads as a stagger only across three slots. */
+      .eve-mod-rack .eve-mod-row--lower { padding-left: 0; }
+
+      /* With the rack folded, the panels are what runs out of room next. Let
+         them give up width rather than slide under it, down to a floor where
+         the telemetry grid still reads; 308px is kept wherever it fits. The
+         subtrahends are the measured distance from the window's centre line to
+         the far edge of each rack -- 285px right, 231px left -- plus a 14px
+         gap and the panel's own 16px inset. */
+      .eve-sys-box { width: max(236px, min(308px, calc(50vw - 315px))); }
+      .eve-left-box { width: max(236px, min(308px, calc(50vw - 261px))); }
+    }
+
+    /* =====================================================================
        CINEMA MODE
        The toggle lives outside the chrome it hides, so it survives the
        collapse and there is always something to click to bring the HUD back.
