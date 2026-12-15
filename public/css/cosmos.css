@@ -125,6 +125,33 @@
       transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
+    /* The dock is pointer-events:none so the open sky around the round gauges
+       stays hoverable. That also leaves the seams INSIDE the instrument
+       cluster exposed: the 14px flex gap between the two gauges, and the
+       slivers inside each gauge's box that its 50% radius does not cover.
+       Hovering those hit the canvas and raised star telemetry over the HUD.
+       These two transparent surfaces close the seams without claiming the
+       dock's corners, which genuinely read as sky. */
+    .eve-hud-dock .eve-core-housing::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 0;
+      pointer-events: auto;
+      z-index: -1;
+    }
+
+    .eve-hud-dock .eve-core-housing + .eve-core-housing::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -15px; /* covers the dock's 14px gap, plus a px for rounding */
+      width: 15px;
+      pointer-events: auto;
+      z-index: -1;
+    }
+
     .eve-core-housing.block-flash {
       border-color: rgba(255, 208, 120, 0.90);
       box-shadow:
