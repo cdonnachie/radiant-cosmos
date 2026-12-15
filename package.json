@@ -2,17 +2,22 @@
   "name": "radiant-cosmos-project",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server.js",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "dev:node": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env --watch server.js",
+    "deploy": "wrangler deploy",
+    "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "devDependencies": {
     "wrangler": "^4.171.1"
+  },
+  "engines": {
+    "node": ">=22.5.0"
   }
 }

@@ -1,0 +1,65 @@
+# /etc/systemd/system/radiant-cosmos.service
+#
+#   install -d -o radiant -g radiant /opt/radiant-cosmos
+#   systemctl daemon-reload && systemctl enable --now radiant-cosmos
+#
+[Unit]
+Description=Radiant Cosmos web service
+Documentation=https://github.com/cdonnachie/radiant-cosmos
+After=network-online.target
+Wants=network-online.target
+# Soft ordering only: the service starts fine if the indexer is still coming up,
+# it just serves cached data until the next cron tick succeeds.
+After=rxindexer.service
+
+[Service]
+Type=simple
+User=radiant
+Group=radiant
+WorkingDirectory=/opt/radiant-cosmos
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning --env-file-if-exists=/opt/radiant-cosmos/.env /opt/radiant-cosmos/server.js
+
+# Bound to loopback; nginx terminates TLS and proxies to it.
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+Environment=NODE_ENV=production
+# RXinDexer's FastAPI. Use 127.0.0.1 if this runs on the same host as the indexer.
+Environment=UPSTREAM_API_BASE=http://10.10.30.205:8000
+Environment=KV_PATH=/var/lib/radiant-cosmos/cosmos-kv.sqlite
+# Secrets (COINGECKO_DEMO_API_KEY) belong here, not in the unit file:
+EnvironmentFile=-/opt/radiant-cosmos/.env
+
+Restart=on-failure
+RestartSec=5s
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=radiant-cosmos
+
+# SQLite lives here and must outlive restarts.
+StateDirectory=radiant-cosmos
+StateDirectoryMode=0750
+
+# Hardening: the service only needs to read its own code and write its SQLite file.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
