@@ -4194,11 +4194,14 @@
           // something in it, so the rest of the page has to be able to tell
           // standby from a live reading. Every change of source goes through
           // here for that reason.
+          const IDLE_HIDE_MS = 260;
           let idleHideTimer = 0;
+          let idleResetTimer = 0;
           function setSource(src) {
             activeSource = src;
             clearTimeout(idleHideTimer);
             if (src !== "idle") {
+              clearTimeout(idleResetTimer);
               document.body.classList.add("is-inspecting");
               return;
             }
@@ -4208,7 +4211,7 @@
             // actually settle on nothing.
             idleHideTimer = setTimeout(function () {
               document.body.classList.remove("is-inspecting");
-            }, 260);
+            }, IDLE_HIDE_MS);
           }
           let lastRenderKey = "";
           let legacyPopupHidden = false;
@@ -4264,9 +4267,7 @@
             }
           }
 
-          function showIdle() {
-            setSource("idle");
-            activeNode = null;
+          function renderStandbyCard() {
             const modeTag = appState.mode === "live" ? "LIVE LINK" : "SIMULATION";
             render({
               accent: "#6ecbe0",
@@ -4279,6 +4280,30 @@
                 ["FLOW MODE", "Direct Sender \u2192 Receiver", true]
               ]
             }, "idle:" + modeTag);
+          }
+
+          function showIdle() {
+            setSource("idle");
+            activeNode = null;
+            if (!appState.cinema) {
+              renderStandbyCard();
+              return;
+            }
+            // With the HUD down the panel is on its way off the screen, and
+            // swapping its contents for the standby card first showed a second
+            // of "SYS TELEMETRY" that nobody asked to read. Let it leave still
+            // showing the reading it was summoned for, and reset it only once
+            // it is actually gone.
+            clearTimeout(idleResetTimer);
+            idleResetTimer = setTimeout(renderStandbyCard, IDLE_HIDE_MS + CHROME_SLIDE_MS);
+          }
+
+          // Leaving cinema mode brings the panel back in place, so any deferred
+          // reset has to land now rather than blanking it a moment later.
+          function flushIdle() {
+            if (activeSource !== "idle") return;
+            clearTimeout(idleResetTimer);
+            renderStandbyCard();
           }
 
           function formatLastTxDate(raw) {
@@ -4516,7 +4541,8 @@
           }
 
           bindHudTargets();
-          return { tick: tick, showGalaxyNode: showGalaxyNode, showIdle: showIdle, render: render };
+          return { tick: tick, showGalaxyNode: showGalaxyNode, showIdle: showIdle,
+                   flushIdle: flushIdle, render: render };
         })();
 
         function updateTelemetryHUD() {
@@ -5257,6 +5283,8 @@
                 }
               }
             }
+
+            if (!on && typeof SystemBox !== "undefined") SystemBox.flushIdle();
 
             // While the chrome is collapsed the framing substitutes zero
             // insets, so the last measurement taken with the HUD up is simply
