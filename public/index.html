@@ -809,6 +809,7 @@
           activeTop100Map: new Map(),
           time: 0.0,
           cinema: false,
+          revealAll: false,
           reticleOuterDeg: 0.0,
           reticleInnerDeg: 0.0
         };
@@ -1968,6 +1969,7 @@
         let walletFlareAttr = null;
         let walletFlareColorAttr = null;
         let walletStateAttr = null;
+        let walletRevealAttr = null;
 
         function computeWalletBaselineVisuals(rank, rxdHolding) {
           if (rank !== null && rank <= RICHLIST_ANCHOR_COUNT) {
@@ -2102,6 +2104,7 @@
           const wFlare = new Float32Array(WALLET_STAR_COUNT);
           const wFlareColor = new Float32Array(WALLET_STAR_COUNT * 3);
           const wState = new Float32Array(WALLET_STAR_COUNT);
+          const wReveal = new Float32Array(WALLET_STAR_COUNT);
 
           for (let i = 0; i < WALLET_STAR_COUNT; i++) {
             const isRichlist = i < RICHLIST_COUNT;
@@ -2213,6 +2216,7 @@
           walletFlareAttr     = new THREE.BufferAttribute(wFlare, 1).setUsage(THREE.DynamicDrawUsage);
           walletFlareColorAttr = new THREE.BufferAttribute(wFlareColor, 3).setUsage(THREE.DynamicDrawUsage);
           walletStateAttr     = new THREE.BufferAttribute(wState, 1).setUsage(THREE.DynamicDrawUsage);
+          walletRevealAttr    = new THREE.BufferAttribute(wReveal, 1).setUsage(THREE.DynamicDrawUsage);
 
           walletGeo.setAttribute("position", walletPosAttr);
           walletGeo.setAttribute("aBaseSize", walletBaseSizeAttr);
@@ -2221,6 +2225,7 @@
           walletGeo.setAttribute("aFlare", walletFlareAttr);
           walletGeo.setAttribute("aFlareColor", walletFlareColorAttr);
           walletGeo.setAttribute("aState", walletStateAttr);
+          walletGeo.setAttribute("aReveal", walletRevealAttr);
 
           const walletMat = new THREE.ShaderMaterial({
             uniforms: {
@@ -2233,6 +2238,7 @@
               attribute float aFlare;
               attribute vec3 aFlareColor;
               attribute float aState;
+              attribute float aReveal;
               uniform float uPixelRatio;
 
               varying float vBaseGlow;
@@ -2240,6 +2246,7 @@
               varying float vFlare;
               varying vec3 vFlareColor;
               varying float vState;
+              varying float vReveal;
 
               void main() {
                 vBaseGlow = aBaseGlow;
@@ -2247,11 +2254,16 @@
                 vFlare = aFlare;
                 vFlareColor = aFlareColor;
                 vState = aState;
+                vReveal = aReveal;
 
                 vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
                 float dist = max(-mvPosition.z, 1.0);
                 float stateScale = aState > 0.5 ? 1.35 : 1.0;
-                float dynSize = (aBaseSize + aFlare * 15.0) * stateScale;
+                // The reveal is added rather than multiplied, so the faint
+                // outer wallets -- which need the help -- more than treble
+                // while an anchor only gains about three quarters. It also has
+                // to buy enough pixels for the fragment ring to be legible.
+                float dynSize = (aBaseSize + aFlare * 15.0 + aReveal * 8.5) * stateScale;
                 gl_PointSize = clamp(dynSize * (690.0 / dist) * uPixelRatio, 4.0, 44.0);
                 gl_Position = projectionMatrix * mvPosition;
               }
@@ -2262,6 +2274,7 @@
               varying float vFlare;
               varying vec3 vFlareColor;
               varying float vState;
+              varying float vReveal;
 
               void main() {
                 vec2 uv = gl_PointCoord - 0.5;
@@ -2279,7 +2292,21 @@
                 float streakH = exp(-auv.y * 32.0 - auv.x * 3.8) * (vBaseGlow * 0.25 + flare * 1.42 + hoverBoost * 0.35);
                 float streakV = exp(-auv.x * 38.0 - auv.y * 9.5) * (vBaseGlow * 0.12 + flare * 0.34);
 
+                // A thin annulus inside the sprite's own radius. Every
+                // decorative star in the sky is a plain gaussian, so a ring is
+                // a shape that nothing else draws -- which is what makes a
+                // revealed node readable rather than merely brighter.
+                float dd = sqrt(d2);
+                float rErr = (dd - 0.375) * 22.0;
+                float ring = exp(-rErr * rErr) * vReveal * 0.95;
+
                 vec3 restCol = vBaseColor;
+                // Cyan is the interface accent and appears in none of the
+                // decorative palettes. Applied before the hover and inspect
+                // overrides so those still win when both are in play.
+                if (vReveal > 0.001) {
+                  restCol = mix(restCol, vec3(0.43, 0.80, 0.90), vReveal * 0.60);
+                }
                 if (vState > 1.5) {
                   restCol = mix(restCol, vec3(0.43, 0.79, 0.91), 0.75);
                 } else if (vState > 0.5) {
@@ -2290,7 +2317,7 @@
                 vec3 hotCol = mix(activeCol, vec3(1.0, 0.99, 0.97), min(core * (0.60 + flare * 0.40), 1.0));
 
                 float radiance = core * (0.40 + vBaseGlow * 0.92 + flare * 1.15 + hoverBoost * 0.50)
-                               + innerHalo + outerHalo + streakH + streakV;
+                               + innerHalo + outerHalo + streakH + streakV + ring;
                 float alpha = min(radiance, 1.0);
                 if (alpha < 0.005) discard;
 
@@ -4274,7 +4301,9 @@
               cat: "SYS TELEMETRY",
               status: modeTag,
               title: "Radiant Cosmos // Orbital View",
-              desc: "Hover any star node or module slot to inspect details here.",
+              // The card clamps this to two lines, so the hint has to earn its room:
+              // the reveal is the only thing here that is not discoverable by pointing.
+              desc: "Hover a star node or module slot to inspect it. Hold Shift to reveal every node.",
               rows: [
                 ["NETWORK", "Radiant (RXD) Layer-1", false],
                 ["FLOW MODE", "Direct Sender \u2192 Receiver", true]
@@ -4732,6 +4761,64 @@
               star.onScreen = false;
             }
           }
+        }
+
+        // === WALLET NODE REVEAL ===
+        // Only 148 of the roughly 6,300 points in the sky are hoverable, and
+        // only the top fifteen carry a flare plane. The other 133 sit inside
+        // the decorative starfield's own size range, so nothing distinguishes
+        // them by eye. Two reveals fix that without leaving 148 permanent
+        // markers on screen:
+        //   proximity - nodes near the pointer light up and fade back, which
+        //               turns sweeping the galaxy into a sonar sweep rather
+        //               than a blind hunt.
+        //   hold      - Shift lights every on-screen node at once, answering
+        //               "what is hoverable here" without having to find it.
+        // Both feed one attribute. Neither changes HOVER_HIT_RADIUS: this is a
+        // way of seeing the targets, not a bigger target.
+        // The nearest node under the pointer reaches almost the full reveal:
+        // a half-strength ring is lost against the lit core, which is exactly
+        // where the nodes are densest and the help is most wanted.
+        const REVEAL_RADIUS_PX = 132.0;
+        const REVEAL_PROX_MAX = 0.9;
+        const REVEAL_PROX_FALLOFF = 1.3;
+        const REVEAL_FOLLOW = 15.0;
+        let _revealWasLit = false;
+
+        function updateWalletReveal(dt) {
+          if (!walletRevealAttr) return;
+          const arr = walletRevealAttr.array;
+          const holding = !!appState.revealAll;
+          // Touch never sets overCanvas, so a finger does not drag a glow
+          // around behind it.
+          const sweeping = !holding && pointer.overCanvas;
+          const k = prefersReducedMotion() ? 1.0 : 1.0 - Math.exp(-dt * REVEAL_FOLLOW);
+          let anyLit = false;
+
+          for (let i = 0; i < walletNodes.length; i++) {
+            const star = walletNodes[i];
+            let target = 0.0;
+            if (star.onScreen) {
+              if (holding) {
+                target = 1.0;
+              } else if (sweeping) {
+                const d = Math.hypot(pointer.x - star.sx, pointer.y - star.sy);
+                if (d < REVEAL_RADIUS_PX) {
+                  target = Math.pow(1.0 - d / REVEAL_RADIUS_PX, REVEAL_PROX_FALLOFF) * REVEAL_PROX_MAX;
+                }
+              }
+            }
+            let v = arr[i] + (target - arr[i]) * k;
+            // Settle onto the target instead of chasing it forever, so an idle
+            // sky stops uploading a buffer of values too small to see.
+            if (Math.abs(target - v) < 0.002) v = target;
+            arr[i] = v;
+            if (v > 0.0) anyLit = true;
+          }
+
+          // One last upload after the sky goes dark, then nothing.
+          if (anyLit || _revealWasLit) walletRevealAttr.needsUpdate = true;
+          _revealWasLit = anyLit;
         }
 
         function findNearestStar(mouseX, mouseY) {
@@ -5318,13 +5405,29 @@
             if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
             const t = e.target;
             if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-            if (e.key === "h" || e.key === "H") {
+            if (e.key === "Shift") {
+              // Held, not toggled, so the sky returns to normal the moment the
+              // key is let go. Autorepeat just sets it again.
+              appState.revealAll = true;
+            } else if ((e.key === "h" || e.key === "H") && !e.shiftKey) {
+              // Shift is the reveal key now, so Shift+H must not also collapse
+              // the HUD. Caps Lock leaves shiftKey false, so "H" still works.
               e.preventDefault();
               setCinema(!appState.cinema, true);
             } else if (e.key === "Escape" && appState.cinema) {
               e.preventDefault();
               setCinema(false, true);
             }
+          });
+
+          window.addEventListener("keyup", function (e) {
+            if (e.key === "Shift") appState.revealAll = false;
+          });
+
+          // Alt-Tab or a click into another window while Shift is down never
+          // delivers the keyup, which would leave the whole sky lit.
+          window.addEventListener("blur", function () {
+            appState.revealAll = false;
           });
 
           // Measure the chrome while it is still in place, then restore the
@@ -5653,6 +5756,11 @@
             // Step 3: Single-source-of-truth 3D->2D projection using exact BufferGeometry localPos + galaxyGroup.matrixWorld
             projectWalletNodesToScreen();
 
+            // Step 3b: Light the hoverable nodes near the pointer, or all of
+            // them while Shift is held. Runs on the projection just taken, so
+            // the glow sits exactly where the hit test does.
+            updateWalletReveal(dt);
+
             // Step 4: Update fixed 72x72 reticle, native SVG rotation, leader line & hover-only dropdown
             updateHoverOverlay(dt);
 
@@ -5878,6 +5986,35 @@
             // taking, how the galaxy was fitted to what is left, and where the
             // outermost wallet orbit actually lands. Useful for checking the
             // fit on a window size or device that is awkward to reason about.
+            revealReport: function () {
+              const arr = walletRevealAttr ? walletRevealAttr.array : null;
+              const lit = [];
+              let maxV = 0.0, litCount = 0;
+              for (let i = 0; arr && i < walletNodes.length; i++) {
+                const v = arr[i];
+                if (v > maxV) maxV = v;
+                if (v <= 0.02) continue;
+                litCount++;
+                const s = walletNodes[i];
+                lit.push({
+                  rank: s.rank,
+                  reveal: Math.round(v * 1000) / 1000,
+                  baseSize: Math.round(s.baseSize * 100) / 100,
+                  dist: Math.round(Math.hypot(pointer.x - s.sx, pointer.y - s.sy))
+                });
+              }
+              lit.sort(function (a, b) { return b.reveal - a.reveal; });
+              return {
+                holding: !!appState.revealAll,
+                pointer: [Math.round(pointer.x), Math.round(pointer.y), pointer.overCanvas],
+                radiusPx: REVEAL_RADIUS_PX,
+                onScreen: walletNodes.filter(function (s) { return s.onScreen; }).length,
+                litCount: litCount,
+                maxReveal: Math.round(maxV * 1000) / 1000,
+                top: lit.slice(0, 8)
+              };
+            },
+
             frameReport: function () {
               const w = Math.max(1, window.innerWidth);
               const h = Math.max(1, window.innerHeight);
