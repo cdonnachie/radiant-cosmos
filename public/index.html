@@ -5955,7 +5955,6 @@
               activity7d: null,
               traffic: null,
               lastTipHeight: null,
-              seenTxids: new Set(),
               hasLiveClock: false,
               capacitorAnchorSec: 0,
               capacitorAnchorMs: 0,
@@ -6079,6 +6078,9 @@
                 if (isNewMainnetBlock) {
                   triggerMainnetBlockWave(data.tipHeight, data.mempool);
                   pollTraffic();
+                  window.dispatchEvent(new CustomEvent("cosmos:newblock", {
+                    detail: { height: data.tipHeight, timestamp: Date.now() }
+                  }));
                 } else {
                   if (typeof data.tipHeight === "number" && data.tipHeight > 0) {
                     appState.blockHeight = data.tipHeight;
@@ -6089,21 +6091,12 @@
                   updateTelemetryHUD();
                 }
 
-                if (Array.isArray(data.txs) && data.txs.length) {
-                  const chronological = data.txs.slice().reverse();
-                  for (let i = 0; i < chronological.length; i++) {
-                    const tx = chronological[i];
-                    if (!tx.txid || state.seenTxids.has(tx.txid)) continue;
-                    state.seenTxids.add(tx.txid);
-                    LeftPanel.pushTx({
-                      assetType: tx.type,
-                      txid: tx.txid,
-                      amountLabel: tx.isCoinbase ? ("BLOCK " + tx.amountLabel) : tx.amountLabel,
-                      height: tx.height,
-                      explorerUrl: tx.explorerUrl
-                    });
-                  }
-                }
+                // Hand the snapshot to the MAINNET LIVE BRIDGE (see "MAINNET LIVE
+                // BRIDGE" above): it binds real addresses to stars, spawns the 3D
+                // arcs, and feeds the UTXO stream through onCosmicTx ->
+                // prependFeedItem -> LeftPanel.pushTx. Pushing to LeftPanel here as
+                // well is what listed every mainnet transaction twice.
+                window.dispatchEvent(new CustomEvent("cosmos:snapshot", { detail: data }));
               } catch (err) {
                 console.warn("[WorkerTelemetry] snapshot skipped:", err.message);
               }
@@ -6160,10 +6153,17 @@
           updateTelemetryHUD();
           updateCapacitorHUD(0.0, BLOCK_INTERVAL_SEC);
 
-          // Seed initial UTXO streaks on launch
-          setTimeout(function () { mockAdapter.emitRandomTx(false); }, 300);
-          setTimeout(function () { mockAdapter.emitRandomTx(false); }, 720);
-          setTimeout(function () { mockAdapter.emitRandomTx(true); }, 1200);
+          // Seed initial UTXO streaks on launch. mockAdapter.stop() only clears its
+          // own scheduling timer, so each seed must re-check the mode: mainnet data
+          // usually lands within ~400ms and these would otherwise inject simulated
+          // transactions into an already-live feed.
+          function seedDemoStreak(isBatch) {
+            if (appState.mode !== "demo") return;
+            mockAdapter.emitRandomTx(isBatch);
+          }
+          setTimeout(function () { seedDemoStreak(false); }, 300);
+          setTimeout(function () { seedDemoStreak(false); }, 720);
+          setTimeout(function () { seedDemoStreak(true); }, 1200);
 
           lastFrameTime = performance.now();
           requestAnimationFrame(animate);
@@ -6520,410 +6520,6 @@
         resizeTimer = setTimeout(renderOnce, 140);
       });
     })();
-  </script>
-  <script>
-  (() => {
-    "use strict";
-
-    // ---------------------------------------------------------------------------
-    // 1. CONFIG & OPTIONAL DOM / MODULE HOOKS
-    // Update selectors or hook callbacks below to match your existing HUD names.
-    // ---------------------------------------------------------------------------
-    const CONFIG = {
-      blockTargetSec: 300,
-      pollMs: {
-        snapshot: 15_000,    // 15s (matches KV soft TTL)
-        market: 60_000,      // 60s (matches CoinGecko KV cache)
-        activity7d: 300_000  // 5m  (matches cron refresh)
-      },
-      timeoutMs: 8_000,
-      // Optional CSS selectors — any unmatched selector is safely ignored
-      selectors: {
-        statusBadge: "[data-cosmos-status]",
-        tipHeight: "[data-cosmos-height], #block-height",
-        capacitorText: "[data-cosmos-cap-text]",
-        capacitorFill: "[data-cosmos-cap-fill]",
-        mempoolCount: "[data-cosmos-mempool-count]",
-        mempoolBytes: "[data-cosmos-mempool-bytes]",
-        priceUsd: ".eve-left-price, [data-cosmos-price]",
-        change24h: "[data-cosmos-change-24h]",
-        priceSats: "[data-cosmos-price-sats]",
-        volume24h: "[data-cosmos-volume-24h]",
-        marketCap: "[data-cosmos-mcap]",
-        activityAvg: "[data-cosmos-act-avg]",
-        activity24h: "[data-cosmos-act-24h]"
-      }
-    };
-
-    // ---------------------------------------------------------------------------
-    // 2. FORMATTERS (tuned for Radiant micro-price & photon/sats precision)
-    // ---------------------------------------------------------------------------
-    const fmt = {
-      usdPrice(val) {
-        if (typeof val !== "number" || !Number.isFinite(val)) return "--";
-        if (val < 0.01) return `$${val.toFixed(8)}`;
-        if (val < 1) return `$${val.toFixed(4)}`;
-        return `$${val.toFixed(2)}`;
-      },
-      sats(btcVal) {
-        if (typeof btcVal !== "number" || !Number.isFinite(btcVal)) return "--";
-        return `${(btcVal * 1e8).toFixed(4)} sats`;
-      },
-      pct(val) {
-        if (typeof val !== "number" || !Number.isFinite(val)) return "--";
-        const sign = val > 0 ? "+" : "";
-        return `${sign}${val.toFixed(2)}%`;
-      },
-      compactUsd(val) {
-        if (typeof val !== "number" || !Number.isFinite(val)) return "--";
-        if (val >= 1e9) return `$${(val / 1e9).toFixed(2)}B`;
-        if (val >= 1e6) return `$${(val / 1e6).toFixed(2)}M`;
-        if (val >= 1e3) return `$${(val / 1e3).toFixed(2)}K`;
-        return `$${val.toFixed(2)}`;
-      },
-      compactNum(val) {
-        if (typeof val !== "number" || !Number.isFinite(val)) return "--";
-        if (val >= 1e9) return `${(val / 1e9).toFixed(2)}B`;
-        if (val >= 1e6) return `${(val / 1e6).toFixed(2)}M`;
-        if (val >= 1e3) return `${(val / 1e3).toFixed(1)}K`;
-        return val.toLocaleString("en-US");
-      },
-      bytes(val) {
-        if (typeof val !== "number" || !Number.isFinite(val)) return "--";
-        if (val >= 1048576) return `${(val / 1048576).toFixed(2)} MB`;
-        if (val >= 1024) return `${(val / 1024).toFixed(1)} KB`;
-        return `${val} B`;
-      },
-      duration(sec) {
-        const s = Math.max(0, Math.floor(sec));
-        const m = Math.floor(s / 60);
-        const r = s % 60;
-        return `${m}:${String(r).padStart(2, "0")}`;
-      }
-    };
-
-    function setText(selector, text) {
-      if (!selector) return;
-      document.querySelectorAll(selector).forEach((el) => {
-        el.textContent = text;
-      });
-    }
-
-    async function fetchJson(path) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), CONFIG.timeoutMs);
-      try {
-        const res = await fetch(path, {
-          signal: controller.signal,
-          headers: { Accept: "application/json" }
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        if (!json || json.ok === false) throw new Error(json?.error || "Invalid payload");
-        return json;
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-
-    // ---------------------------------------------------------------------------
-    // 3. LIVE TELEMETRY ADAPTER
-    // ---------------------------------------------------------------------------
-    const LiveTelemetry = {
-      state: {
-        mode: "sim", // "live" | "degraded" | "sim"
-        snapshot: null,
-        activity7d: null,
-        market: null,
-        lastTipHeight: null,
-        lastMempoolCount: null,
-        capacitorAnchorSec: 0,
-        capacitorAnchorMs: 0,
-        streamSeeded: false,
-        errors: { snapshot: 0, activity7d: 0, market: 0 }
-      },
-
-      timers: { snapshot: null, market: null, activity7d: null, tick: null },
-      listeners: new Map(),
-
-      on(eventName, fn) {
-        if (!this.listeners.has(eventName)) this.listeners.set(eventName, new Set());
-        this.listeners.get(eventName).add(fn);
-        return () => this.listeners.get(eventName)?.delete(fn);
-      },
-
-      emit(eventName, payload) {
-        this.listeners.get(eventName)?.forEach((fn) => {
-          try { fn(payload); } catch (err) { console.error(`[LiveTelemetry:${eventName}]`, err); }
-        });
-        window.dispatchEvent(new CustomEvent(`cosmos:${eventName}`, { detail: payload }));
-      },
-
-      updateMode() {
-        const hasAnyLive = Boolean(this.state.snapshot || this.state.market || this.state.activity7d);
-        const totalErrors = this.state.errors.snapshot + this.state.errors.market + this.state.errors.activity7d;
-        const nextMode = !hasAnyLive ? "sim" : totalErrors > 0 ? "degraded" : "live";
-
-        if (nextMode !== this.state.mode) {
-          this.state.mode = nextMode;
-          const label = nextMode === "live" ? "MAINNET LIVE" : nextMode === "degraded" ? "PARTIAL CACHE" : "SIMULATION";
-          setText(CONFIG.selectors.statusBadge, label);
-          this.emit("status", { mode: nextMode, label });
-        }
-      },
-
-      // --- A. SNAPSHOT (300s Block Capacitor + Mempool + Glyph Stream) ---
-      async pollSnapshot() {
-        try {
-          const data = await fetchJson("/api/cosmos/snapshot");
-          this.state.errors.snapshot = 0;
-
-          const prevHeight = this.state.lastTipHeight;
-          const prevMempool = this.state.lastMempoolCount;
-          const isNewBlock = prevHeight !== null && data.tipHeight > prevHeight;
-
-          this.state.snapshot = data;
-          this.state.lastTipHeight = data.tipHeight;
-          this.state.lastMempoolCount = data.mempool ? data.mempool.txCount : null;
-          this.state.capacitorAnchorSec = typeof data.secondsSinceTip === "number" ? data.secondsSinceTip : 0;
-          this.state.capacitorAnchorMs = performance.now();
-
-          // Update optional DOM bindings
-          setText(CONFIG.selectors.tipHeight, `#${data.tipHeight.toLocaleString("en-US")}`);
-          if (data.mempool) {
-            setText(CONFIG.selectors.mempoolCount, `${data.mempool.txCount} TX`);
-            setText(CONFIG.selectors.mempoolBytes, fmt.bytes(data.mempool.bytes));
-          }
-
-          // Seed stream once with real FT / NFT / dMint deployments
-          if (!this.state.streamSeeded && Array.isArray(data.stream)) {
-            this.state.streamSeeded = true;
-            this.emit("streamSeed", data.stream);
-            if (window.LeftPanel && typeof window.LeftPanel.setStreamItems === "function") {
-              window.LeftPanel.setStreamItems(data.stream);
-            }
-          }
-
-          // Inject live pulse events when a new block lands or mempool grows
-          if (isNewBlock) {
-            const tip = data.recentBlocks?.[0] || {};
-            const blockEvent = {
-              type: "rxd",
-              typeName: "BLOCK",
-              label: `BLOCK #${data.tipHeight}`,
-              height: data.tipHeight,
-              intervalSec: tip.intervalSec ?? null,
-              txid: `block-${data.tipHeight}`
-            };
-            this.emit("newBlock", blockEvent);
-            window.dispatchEvent(new CustomEvent("cosmos:newblock", { detail: blockEvent }));
-            if (window.LeftPanel && typeof window.LeftPanel.pushStreamItem === "function") {
-              window.LeftPanel.pushStreamItem(blockEvent);
-            }
-          } else if (
-            prevMempool !== null &&
-            data.mempool &&
-            data.mempool.txCount > prevMempool
-          ) {
-            const delta = data.mempool.txCount - prevMempool;
-            const mempoolEvent = {
-              type: "rxd",
-              typeName: "MEMPOOL",
-              label: `+${delta} TX (${data.mempool.txCount} queued)`,
-              height: data.tipHeight,
-              bytes: data.mempool.bytes,
-              txid: `mempool-${Date.now()}`
-            };
-            this.emit("mempoolPulse", mempoolEvent);
-            if (window.LeftPanel && typeof window.LeftPanel.pushStreamItem === "function") {
-              window.LeftPanel.pushStreamItem(mempoolEvent);
-            }
-          }
-
-          this.tickCapacitor();
-          this.emit("snapshot", data);
-          window.dispatchEvent(new CustomEvent("cosmos:snapshot", { detail: data }));
-        } catch (err) {
-          this.state.errors.snapshot += 1;
-          console.warn("[LiveTelemetry] snapshot fetch failed:", err.message);
-        } finally {
-          this.updateMode();
-        }
-      },
-
-      tickCapacitor() {
-        if (!this.state.snapshot) return;
-        const elapsedSec = Math.max(
-          0,
-          Math.floor(this.state.capacitorAnchorSec + (performance.now() - this.state.capacitorAnchorMs) / 1000)
-        );
-        const target = CONFIG.blockTargetSec;
-        const ratio = Math.min(1, elapsedSec / target);
-        const pct = Math.round(ratio * 100);
-        const overdue = elapsedSec > target;
-        const overdueSec = overdue ? elapsedSec - target : 0;
-        const label = overdue
-          ? `100% (+${fmt.duration(overdueSec)} OVERDUE)`
-          : `${pct}% (${fmt.duration(elapsedSec)} / 5:00)`;
-
-        setText(CONFIG.selectors.capacitorText, label);
-        document.querySelectorAll(CONFIG.selectors.capacitorFill).forEach((el) => {
-          el.style.width = `${pct}%`;
-          el.classList.toggle("is-overdue", overdue);
-        });
-
-        this.emit("capacitorTick", {
-          tipHeight: this.state.snapshot.tipHeight,
-          elapsedSec,
-          targetSec: target,
-          ratio,
-          pct,
-          overdue,
-          overdueSec,
-          label
-        });
-      },
-
-      // --- B. 7-DAY ACTIVITY (ACT Bar Chart + 24H Totals) ---
-      async pollActivity7d() {
-        try {
-          const data = await fetchJson("/api/cosmos/activity-7d");
-          this.state.errors.activity7d = 0;
-          this.state.activity7d = data;
-
-          const normalizedDays = (data.days || []).map((d) => ({
-            date: d.date,
-            label: d.dayLabel,
-            isToday: Boolean(d.isToday),
-            count: d.activeAddresses,
-            activeAddresses: d.activeAddresses,
-            newAddresses: d.newAddresses,
-            coinsMovedRxd: d.coinsMovedRxd,
-            metricLabel: "Active Addresses"
-          }));
-
-          setText(CONFIG.selectors.activityAvg, `${fmt.compactNum(data.avg7d)} avg`);
-          if (data.latest24h) {
-            setText(
-              CONFIG.selectors.activity24h,
-              `${fmt.compactNum(data.latest24h.activeAddresses)} active · ${fmt.compactNum(data.latest24h.coinsMovedRxd)} RXD`
-            );
-          }
-
-          if (window.LeftPanel && typeof window.LeftPanel.setActivityHistory === "function") {
-            window.LeftPanel.setActivityHistory(normalizedDays, {
-              avg7d: data.avg7d,
-              metric: "Active Addresses",
-              latest24h: data.latest24h
-            });
-          }
-
-          this.emit("activity7d", { ...data, normalizedDays });
-        } catch (err) {
-          this.state.errors.activity7d += 1;
-          console.warn("[LiveTelemetry] activity-7d fetch failed:", err.message);
-        } finally {
-          this.updateMode();
-        }
-      },
-
-      // --- C. MARKET DATA (MKT Panel: 8-decimal USD, sats, 24h change, Vol, MCap) ---
-      async pollMarket() {
-        try {
-          const data = await fetchJson("/api/cosmos/market");
-          this.state.errors.market = 0;
-          this.state.market = data;
-
-          const formatted = {
-            priceUsd: fmt.usdPrice(data.priceUsd),
-            priceSats: fmt.sats(data.priceBtc),
-            change24h: fmt.pct(data.change24h),
-            isUp: typeof data.change24h === "number" && data.change24h > 0,
-            isDown: typeof data.change24h === "number" && data.change24h < 0,
-            volume24h: fmt.compactUsd(data.volume24hUsd),
-            marketCap: fmt.compactUsd(data.marketCapUsd),
-            stale: Boolean(data.stale),
-            raw: data
-          };
-
-          setText(CONFIG.selectors.priceUsd, formatted.priceUsd);
-          setText(CONFIG.selectors.priceSats, formatted.priceSats);
-          setText(CONFIG.selectors.volume24h, formatted.volume24h);
-          setText(CONFIG.selectors.marketCap, formatted.marketCap);
-
-          document.querySelectorAll(CONFIG.selectors.change24h).forEach((el) => {
-            el.textContent = formatted.change24h;
-            el.classList.toggle("is-up", formatted.isUp);
-            el.classList.toggle("is-down", formatted.isDown);
-          });
-
-          if (window.LeftPanel && typeof window.LeftPanel.setMarketData === "function") {
-            window.LeftPanel.setMarketData(formatted);
-          }
-
-          this.emit("market", formatted);
-        } catch (err) {
-          this.state.errors.market += 1;
-          console.warn("[LiveTelemetry] market fetch failed:", err.message);
-        } finally {
-          this.updateMode();
-        }
-      },
-
-      // --- LIFECYCLE (with Page Visibility pause/resume) ---
-      startTimers() {
-        this.stopTimers();
-        this.timers.snapshot = setInterval(() => this.pollSnapshot(), CONFIG.pollMs.snapshot);
-        this.timers.market = setInterval(() => this.pollMarket(), CONFIG.pollMs.market);
-        this.timers.activity7d = setInterval(() => this.pollActivity7d(), CONFIG.pollMs.activity7d);
-        this.timers.tick = setInterval(() => this.tickCapacitor(), 1000);
-      },
-
-      stopTimers() {
-        Object.keys(this.timers).forEach((k) => {
-          if (this.timers[k]) {
-            clearInterval(this.timers[k]);
-            this.timers[k] = null;
-          }
-        });
-      },
-
-      async refreshAll() {
-        await Promise.allSettled([
-          this.pollSnapshot(),
-          this.pollMarket(),
-          this.pollActivity7d()
-        ]);
-      },
-
-      start() {
-        // Skip live polling if opened via file:// so local simulation stays clean
-        if (window.location.protocol === "file:") {
-          console.info("[LiveTelemetry] file:// detected — staying in simulation mode.");
-          return;
-        }
-
-        this.refreshAll();
-        this.startTimers();
-
-        document.addEventListener("visibilitychange", () => {
-          if (document.hidden) {
-            this.stopTimers();
-          } else {
-            this.refreshAll();
-            this.startTimers();
-          }
-        });
-      }
-    };
-
-    window.RadiantCosmosTelemetry = LiveTelemetry;
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", () => LiveTelemetry.start());
-    } else {
-      LiveTelemetry.start();
-    }
-  })();
   </script>
 </body>
 </html>
