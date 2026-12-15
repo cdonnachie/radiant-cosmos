@@ -188,6 +188,32 @@
       animation: capOverduePulse 1.6s ease-in-out infinite;
     }
 
+    /* Past 5:00 the rings refill anticlockwise to show how overdue the block
+       is (see setCapacitorRing). Recolouring them to the overdue accent keeps
+       that reverse sweep from reading as a fresh block draining the wrong way. */
+    #capacitor-shell #eveRingOuter,
+    #capacitor-shell #eveRingMid,
+    #capacitor-shell #eveRingInner {
+      transition: stroke 0.45s ease;
+    }
+
+    #capacitor-shell.is-overdue #eveRingOuter,
+    #capacitor-shell.is-overdue #eveRingMid,
+    #capacitor-shell.is-overdue #eveRingInner {
+      stroke: #f2793d;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #capacitor-shell.is-overdue {
+        animation: none;
+      }
+      #capacitor-shell #eveRingOuter,
+      #capacitor-shell #eveRingMid,
+      #capacitor-shell #eveRingInner {
+        transition: none;
+      }
+    }
+
     .eve-core-svg {
       width: 158px;
       height: 158px;
