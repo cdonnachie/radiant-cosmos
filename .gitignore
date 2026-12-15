@@ -6,3 +6,7 @@ node_modules/
 dist/
 .DS_Store
 data/
+
+# Source artwork for the icons. The generated favicon/apple-touch/og files are
+# committed; the master image stays local.
+public/Radiant-cosmos-logo.jpg

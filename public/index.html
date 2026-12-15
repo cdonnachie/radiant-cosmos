@@ -4,6 +4,33 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Radiant Cosmos // Galactic UTXO Telemetry</title>
+  <meta name="description" content="Live Radiant (RXD) mainnet UTXO traffic and the top-100 richlist, drawn as a galaxy." />
+
+  <!-- Icons. The SVG is a redrawn mark rather than the photograph: at 16px the
+       spiral in the raster turns to mud, so it keeps only what survives -- the
+       ring, the core and the nodes riding the ring. The .ico is cut from the
+       artwork for anything that still asks for /favicon.ico by habit. -->
+  <link rel="icon" href="/favicon.ico" sizes="32x32" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta name="theme-color" content="#0a0219" />
+
+  <!-- Link previews. og:image has to be absolute for most scrapers, so this
+       names the published site; a self-hosted copy should point it at its own
+       origin. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Radiant Cosmos" />
+  <meta property="og:title" content="Radiant Cosmos // Galactic UTXO Telemetry" />
+  <meta property="og:description" content="Live Radiant (RXD) mainnet UTXO traffic and the top-100 richlist, drawn as a galaxy." />
+  <meta property="og:url" content="https://create.rxd.zone/" />
+  <meta property="og:image" content="https://create.rxd.zone/og-cover.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Radiant Cosmos // Galactic UTXO Telemetry" />
+  <meta name="twitter:description" content="Live Radiant (RXD) mainnet UTXO traffic and the top-100 richlist, drawn as a galaxy." />
+  <meta name="twitter:image" content="https://create.rxd.zone/og-cover.jpg" />
 
   <!-- Typography: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -144,6 +171,7 @@
         <!-- Brand & Live Telemetry Counters -->
         <div class="flex flex-wrap items-center gap-3 sm:gap-5">
           <div class="flex items-center gap-2.5">
+            <img src="/favicon.svg" alt="" aria-hidden="true" width="28" height="28" class="eve-brand-mark" />
             <span class="relative flex h-2.5 w-2.5">
               <span id="status-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#e5b869] opacity-65"></span>
               <span id="status-dot" class="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#e5b869]"></span>

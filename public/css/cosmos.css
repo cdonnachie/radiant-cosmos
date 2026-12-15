@@ -1353,3 +1353,19 @@
         transform: translate3d(calc(100% + 16px), 0, 0);
       }
     }
+
+    /* The mark sits ahead of the status lamp: logo, then state, then name.
+       A phone drops it -- the visor there is two tight rows and the name is
+       doing the identifying already. */
+    .eve-brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      flex: 0 0 auto;
+      display: block;
+      box-shadow: 0 0 0 1px rgba(229, 184, 105, 0.18), 0 2px 10px rgba(0, 0, 0, 0.5);
+    }
+
+    @media (max-width: 760px) {
+      .eve-brand-mark { display: none; }
+    }

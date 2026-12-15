@@ -1,0 +1,16 @@
+{
+  "name": "Radiant Cosmos // Galactic UTXO Telemetry",
+  "short_name": "Radiant Cosmos",
+  "description": "Live Radiant (RXD) mainnet UTXO traffic and the top-100 richlist, drawn as a galaxy.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0219",
+  "theme_color": "#0a0219",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
