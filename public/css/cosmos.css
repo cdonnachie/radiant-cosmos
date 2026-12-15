@@ -466,7 +466,15 @@
       display: flex;
       flex-direction: column;
       pointer-events: none;
-      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+      opacity: 1;
+      visibility: visible;
+      transform: translate3d(0, 0, 0);
+      transition:
+        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.26s ease,
+        visibility 0s linear 0s,
+        border-color 0.18s ease,
+        box-shadow 0.18s ease;
     }
 
     .eve-sys-box .eve-sys-body {
@@ -805,3 +813,112 @@
 
     /* Left Activity Module Slot Accent (can be moved up with .eve-mod-slot--stm) */
     .eve-mod-slot--act { --slot-accent: #5ee0a8; }
+
+    /* =====================================================================
+       CINEMA MODE
+       The toggle lives outside the chrome it hides, so it survives the
+       collapse and there is always something to click to bring the HUD back.
+       ===================================================================== */
+    .eve-cinema-toggle {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      z-index: 60;
+      width: 38px;
+      height: 38px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      border-radius: 9px;
+      background: linear-gradient(180deg, rgba(12, 14, 21, 0.86), rgba(7, 8, 13, 0.92));
+      border: 1px solid rgba(182, 200, 222, 0.22);
+      color: #cfe0ef;
+      cursor: pointer;
+      pointer-events: auto;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: opacity 0.26s ease, color 0.18s ease,
+                  border-color 0.18s ease, background 0.18s ease;
+    }
+
+    .eve-cinema-toggle:hover,
+    .eve-cinema-toggle:focus-visible {
+      opacity: 1;
+      color: #eaf5ff;
+      border-color: rgba(229, 184, 105, 0.52);
+      background: linear-gradient(180deg, rgba(20, 22, 31, 0.92), rgba(10, 11, 17, 0.96));
+    }
+
+    .eve-cinema-toggle:focus-visible {
+      outline: 2px solid #e5b869;
+      outline-offset: 2px;
+    }
+
+    .eve-cinema-icon {
+      width: 15px;
+      height: 15px;
+      fill: currentColor;
+    }
+
+    .eve-cinema-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 7px;
+      letter-spacing: 0.14em;
+      color: #8d93a6;
+    }
+
+    .eve-cinema-exit { display: none; }
+    body.is-cinema .eve-cinema-exit { display: block; }
+    body.is-cinema .eve-cinema-enter { display: none; }
+
+    /* Dimmed once the sky is clear, so the one piece of chrome left does not
+       sit on top of the view -- but never so faint it cannot be found. */
+    body.is-cinema .eve-cinema-toggle { opacity: 0.4; }
+
+    /* The visor runs the full width of a narrow window, so keep its right end
+       clear of the toggle. */
+    @media (max-width: 1320px) {
+      .top-visor-shell { padding-right: 58px; }
+    }
+
+    /* Each piece leaves by its own edge rather than fading where it stands, so
+       nothing lingers as a ghost over the galaxy. The camera framing follows:
+       with the insets gone, viewFrame stops pulling the camera back and the
+       galaxy glides up to fill the window (see COMPOSITION FRAMING). */
+    header,
+    .eve-hud-dock {
+      transition:
+        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.26s ease,
+        visibility 0s linear 0s;
+    }
+
+    body.is-cinema header,
+    body.is-cinema .eve-hud-dock,
+    body.is-cinema .eve-sys-box,
+    body.is-cinema .eve-left-box {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      /* Hold visibility until the slide has finished. */
+      transition-delay: 0s, 0s, 0.34s;
+    }
+
+    body.is-cinema header { transform: translateY(-120%); }
+    body.is-cinema .eve-hud-dock { transform: translateX(-50%) translateY(135%); }
+    body.is-cinema .eve-sys-box { transform: translate3d(calc(100% + 48px), 0, 0); }
+    body.is-cinema .eve-left-box { transform: translate3d(calc(-100% - 48px), 0, 0); }
+
+    @media (prefers-reduced-motion: reduce) {
+      header,
+      .eve-hud-dock,
+      .eve-sys-box,
+      .eve-left-box,
+      .eve-cinema-toggle { transition: none; }
+      body.is-cinema header,
+      body.is-cinema .eve-hud-dock,
+      body.is-cinema .eve-sys-box,
+      body.is-cinema .eve-left-box { transition-delay: 0s; }
+    }

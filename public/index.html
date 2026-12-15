@@ -211,6 +211,18 @@
     </div>
   </header>
 
+  <!-- Cinema mode: collapses every piece of cockpit chrome and hands the whole
+       window back to the galaxy. This control sits outside the chrome and stays
+       put in both states, because once the HUD is down it is the only way back. -->
+  <button id="btn-cinema" type="button" class="eve-cinema-toggle"
+          aria-label="Hide interface" aria-pressed="false" title="Hide interface (H)">
+    <svg class="eve-cinema-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path class="eve-cinema-enter" d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/>
+      <path class="eve-cinema-exit" d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/>
+    </svg>
+    <span class="eve-cinema-tag">HUD</span>
+  </button>
+
   <!-- =========================================================================
        BOTTOM-CENTER EVE ONLINE 3-LAYER 5-MINUTE BLOCK HUD
        ========================================================================= -->
@@ -777,6 +789,11 @@
         // ---------------------------------------------------------------------
         // 4. APPLICATION STATE
         // ---------------------------------------------------------------------
+        const CINEMA_STORAGE_KEY = "cosmos:cinema";
+        // Mirrors the chrome's slide in cosmos.css. The framing must not read
+        // the chrome's geometry while it is in motion.
+        const CHROME_SLIDE_MS = 340;
+
         const appState = {
           mode: "demo",
           paused: false,
@@ -791,6 +808,7 @@
           mempoolCount: 0,
           activeTop100Map: new Map(),
           time: 0.0,
+          cinema: false,
           reticleOuterDeg: 0.0,
           reticleInnerDeg: 0.0
         };
@@ -854,6 +872,236 @@
           lastY: 0
         };
 
+        // Honoured by the framing glide and the chrome's slide, to match the
+        // prefers-reduced-motion rules the stylesheet already carries.
+        const _reducedMotionQuery = typeof window.matchMedia === "function"
+          ? window.matchMedia("(prefers-reduced-motion: reduce)")
+          : null;
+        function prefersReducedMotion() {
+          return !!(_reducedMotionQuery && _reducedMotionQuery.matches);
+        }
+
+        // === COMPOSITION FRAMING =============================================
+        // The cockpit chrome covers a fixed band at the bottom of the window --
+        // the dock, its two button racks and the market / telemetry panels --
+        // and a thinner one under the visor. Nothing accounted for either, so
+        // the galaxy was centred in the whole window: measured at 1700x820 the
+        // outermost wallet orbit projected down to y=833, which is past the
+        // bottom of the window and ~190px under the dock. Those stars are real
+        // wallets, and the transaction arcs landing on them were invisible.
+        //
+        // Two numbers frame the galaxy inside whatever the chrome leaves:
+        //   pullback - how much further back the camera sits so the whole
+        //              wallet disc fits the unobstructed height.
+        //   liftPx   - how far the composition is raised, which is the least
+        //              that clears the chrome rather than a full recentring:
+        //              the scene was framed low on purpose.
+        // The lift is a frustum shear (see applyFrameShear), not a camera
+        // rotation, so it is an exact pixel translation: the disc keeps its
+        // shape and camera.project() stays in register. Collapsing the HUD
+        // drops the insets to zero, which is why cinema mode glides the galaxy
+        // back up to full size.
+        const CAM_LOOK_Y = -10.0;
+        // The outermost wallet orbit and the disc's half-thickness, both taken
+        // from buildWalletAndSatelliteStars(). Decorative starfield points reach
+        // further out and are deliberately not fitted: they carry no address, so
+        // clipping one costs nothing, while clipping a wallet hides real data.
+        const FRAME_FIT_RADIUS = GALAXY_RADIUS + 26.0;
+        const FRAME_FIT_HALF_THICKNESS = 22.0;
+        const FRAME_MAX_PULLBACK = 1.7;                 // never shrink the galaxy past this
+        const FRAME_RING_SAMPLES = 72;
+        const FRAME_EDGE_MARGIN = 16.0;
+        const FRAME_CHROME_PAD = 6.0;
+
+        const viewFrame = {
+          pullback: 1.0,
+          targetPullback: 1.0,
+          liftPx: 0.0,
+          targetLiftPx: 0.0,
+          // Chrome insets as measured while the HUD is up. Kept even in cinema
+          // mode so leaving it does not have to wait for a fresh measurement.
+          topInset: 0.0,
+          bottomInset: 0.0,
+          safeTop: 0.0,
+          safeBottom: 0.0,
+          safeLeft: 0.0,
+          safeRight: 0.0,
+          settled: false
+        };
+
+        const _fitCamera = new THREE.PerspectiveCamera(46.0, 1.0, 2.0, 5500.0);
+        const _fitVec = new THREE.Vector3();
+        const _fitExtent = { minX: 0.0, maxX: 0.0, minY: 0.0, maxY: 0.0 };
+
+        /**
+         * Screen-space bounding box of the outermost wallet orbit at a given
+         * camera distance. The ring is centred on the galactic axis, so azimuth
+         * cannot change its silhouette -- only inclination, distance, fov and
+         * aspect can -- which is why this measures from a fixed bearing and
+         * needs to know nothing about where the camera is currently pointing.
+         * Returns false if too much of the ring sits behind the lens to trust.
+         */
+        function measureWalletRingExtent(distance, w, h, out) {
+          const elevRad = THREE.MathUtils.degToRad(90.0 - camRig.inclinationDeg);
+          _fitCamera.fov = camera.fov;
+          _fitCamera.aspect = w / h;
+          _fitCamera.position.set(Math.cos(elevRad) * distance, Math.sin(elevRad) * distance, 0.0);
+          _fitCamera.lookAt(0.0, CAM_LOOK_Y, 0.0);
+          _fitCamera.updateMatrixWorld(true);
+          _fitCamera.updateProjectionMatrix();
+
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, seen = 0;
+          // Both faces of the disc: the orbits have real thickness, and on the
+          // near side the lower face is what reaches furthest down the window.
+          for (let face = 0; face < 2; face++) {
+            const y = face === 0 ? -FRAME_FIT_HALF_THICKNESS : FRAME_FIT_HALF_THICKNESS;
+            for (let i = 0; i < FRAME_RING_SAMPLES; i++) {
+              const a = (i / FRAME_RING_SAMPLES) * Math.PI * 2.0;
+              _fitVec.set(Math.cos(a) * FRAME_FIT_RADIUS, y, Math.sin(a) * FRAME_FIT_RADIUS);
+              _fitVec.applyMatrix4(_fitCamera.matrixWorldInverse);
+              if (_fitVec.z > -12.0) continue;
+              _fitVec.applyMatrix4(_fitCamera.projectionMatrix);
+              const sx = (_fitVec.x * 0.5 + 0.5) * w;
+              const sy = (-_fitVec.y * 0.5 + 0.5) * h;
+              if (sx < minX) minX = sx;
+              if (sx > maxX) maxX = sx;
+              if (sy < minY) minY = sy;
+              if (sy > maxY) maxY = sy;
+              seen++;
+            }
+          }
+          if (seen < FRAME_RING_SAMPLES) return false;
+          out.minX = minX; out.maxX = maxX; out.minY = minY; out.maxY = maxY;
+          return true;
+        }
+
+        const CHROME_SELECTORS = ["header", ".eve-hud-dock", "#eve-sys-box", "#eve-left-box"];
+
+        /**
+         * Reads the chrome's real geometry instead of hard-coding heights, so
+         * the framing follows the visor when it wraps on a narrow window.
+         * Only meaningful while the HUD is up: in cinema mode the pieces have
+         * been translated off their edges, so the last measurement is kept and
+         * computeViewFrameTargets() substitutes zero insets instead.
+         */
+        function measureChromeInsets() {
+          const w = Math.max(1, window.innerWidth);
+          const h = Math.max(1, window.innerHeight);
+          let top = 0.0;
+          let bottom = 0.0;
+          for (let i = 0; i < CHROME_SELECTORS.length; i++) {
+            const el = document.querySelector(CHROME_SELECTORS[i]);
+            if (!el) continue;
+            const cs = window.getComputedStyle(el);
+            if (cs.display === "none" || cs.visibility === "hidden") continue;
+            const r = el.getBoundingClientRect();
+            if (r.width <= 0.0 || r.height <= 0.0) continue;
+            // Anything already clear of the window claims no space.
+            if (r.right <= 0.0 || r.left >= w || r.bottom <= 0.0 || r.top >= h) continue;
+            if ((r.top + r.bottom) * 0.5 < h * 0.5) {
+              if (r.bottom > top) top = r.bottom;
+            } else if (h - r.top > bottom) {
+              bottom = h - r.top;
+            }
+          }
+          const cap = h * 0.45;
+          viewFrame.topInset = clamp(top > 0.0 ? top + FRAME_CHROME_PAD : 0.0, 0.0, cap);
+          viewFrame.bottomInset = clamp(bottom > 0.0 ? bottom + FRAME_CHROME_PAD : 0.0, 0.0, cap);
+        }
+
+        function computeViewFrameTargets() {
+          const w = Math.max(1, window.innerWidth);
+          const h = Math.max(1, window.innerHeight);
+          const top = appState.cinema ? 0.0 : viewFrame.topInset;
+          const bottom = appState.cinema ? 0.0 : viewFrame.bottomInset;
+
+          viewFrame.safeTop = top;
+          viewFrame.safeBottom = h - bottom;
+          viewFrame.safeLeft = FRAME_EDGE_MARGIN;
+          viewFrame.safeRight = w - FRAME_EDGE_MARGIN;
+
+          const safeH = Math.max(80.0, viewFrame.safeBottom - viewFrame.safeTop);
+
+          // Pullback is measured against the rig's home distance and the lift
+          // against the distance actually used, so neither chases the other.
+          // Width is deliberately not fitted: on a phone that would shrink the
+          // galaxy to a speck, and the left and right edges carry no chrome.
+          let pullback = viewFrame.targetPullback;
+          if (measureWalletRingExtent(camRig.targetDistance, w, h, _fitExtent)) {
+            pullback = clamp((_fitExtent.maxY - _fitExtent.minY) / safeH, 1.0, FRAME_MAX_PULLBACK);
+          }
+          let lift = viewFrame.targetLiftPx;
+          if (measureWalletRingExtent(camRig.targetDistance * pullback, w, h, _fitExtent)) {
+            // The smallest move that brings the disc inside the band. Centring
+            // it there instead would shift the composition further than the
+            // obstruction warrants, and the scene was framed low on purpose.
+            const lo = _fitExtent.maxY - viewFrame.safeBottom;  // at least this, to clear the dock
+            const hi = _fitExtent.minY - viewFrame.safeTop;     // at most this, to stay under the visor
+            lift = lo <= hi ? clamp(0.0, lo, hi) : (lo + hi) * 0.5;
+          }
+          viewFrame.targetPullback = pullback;
+          viewFrame.targetLiftPx = lift;
+
+          // First pass runs before the first frame: take the framing straight
+          // away rather than animating in from an unframed view.
+          if (!viewFrame.settled) {
+            viewFrame.pullback = pullback;
+            viewFrame.liftPx = lift;
+            viewFrame.settled = true;
+          }
+        }
+
+        /**
+         * Raises the rendered composition by viewFrame.liftPx without moving or
+         * turning the camera. Element 9 of a perspective matrix is the frustum's
+         * vertical shear, so adding to it offsets normalised device Y by a
+         * constant: a pure pixel translation, no scale change and no keystone.
+         * Because it lives in the projection matrix, every camera.project() call
+         * picks it up, which keeps star screen positions, hover hit-testing and
+         * the leader lines exactly in register with what is drawn.
+         */
+        function applyFrameShear() {
+          const h = Math.max(1, window.innerHeight);
+          camera.updateProjectionMatrix();
+          if (Math.abs(viewFrame.liftPx) > 0.01) {
+            camera.projectionMatrix.elements[9] -= (2.0 * viewFrame.liftPx) / h;
+            camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+          }
+        }
+
+        const _framedProbe = new THREE.Vector3();
+        const _framedOut = { sx: 0.0, sy: 0.0 };
+
+        /**
+         * Galaxy-local point to CSS pixel position, through the live camera, so
+         * the frustum shear is included. False when the point is behind the lens.
+         */
+        function projectLocalPoint(localPos, out) {
+          _framedProbe.copy(localPos).applyMatrix4(galaxyGroup.matrixWorld);
+          _framedProbe.applyMatrix4(camera.matrixWorldInverse);
+          if (_framedProbe.z > -12.0) return false;
+          _framedProbe.applyMatrix4(camera.projectionMatrix);
+          out.sx = (_framedProbe.x * 0.5 + 0.5) * (renderer.domElement.clientWidth || window.innerWidth);
+          out.sy = (-_framedProbe.y * 0.5 + 0.5) * (renderer.domElement.clientHeight || window.innerHeight);
+          return true;
+        }
+
+        /**
+         * How far outside the framed area a galaxy-local point falls, in CSS
+         * pixels; zero or less means it is inside. Behind the lens is the worst
+         * case. Returning a distance rather than a yes/no lets a search keep
+         * the least-bad candidate when nothing qualifies outright.
+         */
+        function framePenalty(localPos, margin) {
+          if (!projectLocalPoint(localPos, _framedOut)) return Infinity;
+          return Math.max(
+            viewFrame.safeTop + margin - _framedOut.sy,
+            _framedOut.sy - (viewFrame.safeBottom - margin),
+            viewFrame.safeLeft + margin - _framedOut.sx,
+            _framedOut.sx - (viewFrame.safeRight - margin)
+          );
+        }
+
         // Cached inverse transforms for local-space billboarding inside galaxyGroup
         const _galaxyInvMatrix = new THREE.Matrix4();
         const _galaxyInvQuat = new THREE.Quaternion();
@@ -866,19 +1114,27 @@
           camRig.inclinationDeg += (camRig.targetInclinationDeg - camRig.inclinationDeg) * damp;
           camRig.azimuth += (camRig.targetAzimuth - camRig.azimuth) * damp;
 
+          // Glide the framing, so collapsing the HUD reads as the galaxy
+          // opening out rather than as a jump cut.
+          const frameDamp = prefersReducedMotion() ? 1.0 : 1.0 - Math.exp(-dt * 5.0);
+          viewFrame.pullback += (viewFrame.targetPullback - viewFrame.pullback) * frameDamp;
+          viewFrame.liftPx += (viewFrame.targetLiftPx - viewFrame.liftPx) * frameDamp;
+
           // Subtle slow galactic rotation
           if (!appState.paused) {
             galaxyGroup.rotation.y += dt * 0.001;
           }
 
           const elevRad = THREE.MathUtils.degToRad(90.0 - camRig.inclinationDeg);
-          const horizR = Math.cos(elevRad) * camRig.distance;
-          const camY = Math.sin(elevRad) * camRig.distance;
+          const framedDistance = camRig.distance * viewFrame.pullback;
+          const horizR = Math.cos(elevRad) * framedDistance;
+          const camY = Math.sin(elevRad) * framedDistance;
           const camX = Math.cos(camRig.azimuth) * horizR;
           const camZ = Math.sin(camRig.azimuth) * horizR;
 
           camera.position.set(camX, camY, camZ);
-          camera.lookAt(0.0, -10.0, 0.0);
+          camera.lookAt(0.0, CAM_LOOK_Y, 0.0);
+          applyFrameShear();
 
           // Update world matrices once per frame BEFORE projection & rendering
           galaxyGroup.updateMatrixWorld(true);
@@ -2314,6 +2570,50 @@
           return out;
         }
 
+        /**
+         * Picks the deep-space origin for a transaction whose sender could not
+         * be resolved. This used to be pinned at GALAXY_RADIUS + 115 on a
+         * bearing near the recipient -- a radius the camera never covered. On
+         * the near side of the disc perspective threw it to y=1131 in an 820px
+         * window, so the comet flew in from off the bottom of the screen and
+         * only its arrival was ever seen. Walk the radius inward along the same
+         * bearing until the origin is inside the framed area.
+         */
+        function pickDeepSpaceOrigin(targetLocal) {
+          const baseBearing = Math.atan2(targetLocal.z, targetLocal.x) + rand(-0.65, 0.65);
+          const y = rand(20.0, 52.0);
+          const outerR = GALAXY_RADIUS + 115.0;
+          // Never closer than just outside the recipient's own orbit, or the
+          // comet would have no distance to travel.
+          const innerR = Math.min(outerR, Math.hypot(targetLocal.x, targetLocal.z) + 80.0);
+          const origin = new THREE.Vector3();
+          const best = new THREE.Vector3();
+          let bestPenalty = Infinity;
+
+          // The far side of the disc projects up against the visor, so a bearing
+          // that cannot be framed at any radius is mirrored across the core. For
+          // an unresolved sender the bearing carries no meaning, and a comet that
+          // starts on screen is worth more than one that starts on a chosen side.
+          for (let b = 0; b < 2; b++) {
+            const bearing = baseBearing + b * Math.PI;
+            const cosB = Math.cos(bearing);
+            const sinB = Math.sin(bearing);
+            for (let i = 0; i <= 6; i++) {
+              const r = outerR + (innerR - outerR) * (i / 6);
+              origin.set(cosB * r, y, sinB * r);
+              const penalty = framePenalty(origin, 40.0);
+              if (penalty <= 0.0) return origin;
+              if (penalty < bestPenalty) {
+                bestPenalty = penalty;
+                best.copy(origin);
+              }
+            }
+          }
+          // Nothing qualifies outright -- a very short window, say. Take the
+          // candidate that misses by least rather than an arbitrary one.
+          return best;
+        }
+
         function spawnShootingStar3D(tx, senderNode, recipientNode, customOrigin, delay) {
           const mag = Math.log10(Math.max(10.0, tx.spendRXD));
           const ribbonWidth = clamp(1.0 + mag * 0.24, 1.05, 2.25);
@@ -2321,9 +2621,7 @@
           let origin = customOrigin ? customOrigin.clone() : null;
           if (!origin && !senderNode) {
             // Deep-space rim origin fallback for unresolved ElectrumX prevouts
-            const rimAngle = Math.atan2(recipientNode.localPos.z, recipientNode.localPos.x) + rand(-0.65, 0.65);
-            const rimR = GALAXY_RADIUS + 115.0;
-            origin = new THREE.Vector3(Math.cos(rimAngle) * rimR, rand(20.0, 52.0), Math.sin(rimAngle) * rimR);
+            origin = pickDeepSpaceOrigin(recipientNode.localPos);
           }
 
           const startP = origin || senderNode.localPos;
@@ -4892,6 +5190,94 @@
             drawerCloseBtnEl.addEventListener("click", function () { setDrawerOpen(false); });
           }
 
+          // --- Cinema mode -------------------------------------------------
+          // Collapses every piece of chrome and lets the framing reclaim the
+          // window. H and Escape work as well as the button, because a
+          // collapsed HUD leaves nothing else to aim at.
+          const cinemaBtnEl = document.getElementById("btn-cinema");
+          const cinemaRegionEls = [
+            document.querySelector("header"),
+            document.querySelector(".eve-hud-dock"),
+            document.getElementById("eve-sys-box")
+          ].filter(Boolean);
+
+          function setCinema(on, announce) {
+            on = !!on;
+            if (appState.cinema === on) return;
+            appState.cinema = on;
+            document.body.classList.toggle("is-cinema", on);
+
+            for (let i = 0; i < cinemaRegionEls.length; i++) {
+              cinemaRegionEls[i].setAttribute("aria-hidden", String(on));
+            }
+            if (cinemaBtnEl) {
+              const label = on ? "Show interface" : "Hide interface";
+              cinemaBtnEl.setAttribute("aria-pressed", String(on));
+              cinemaBtnEl.setAttribute("aria-label", label);
+              cinemaBtnEl.setAttribute("title", label + " (H)");
+            }
+
+            // Keyboard focus must not be left on a control that is sliding out
+            // of the window.
+            if (on && cinemaBtnEl && document.activeElement && document.activeElement !== cinemaBtnEl) {
+              for (let i = 0; i < cinemaRegionEls.length; i++) {
+                if (cinemaRegionEls[i].contains(document.activeElement)) {
+                  cinemaBtnEl.focus();
+                  break;
+                }
+              }
+            }
+
+            // While the chrome is collapsed the framing substitutes zero
+            // insets, so the last measurement taken with the HUD up is simply
+            // kept and reused on the way back.
+            computeViewFrameTargets();
+            clearTimeout(setCinema._remeasure);
+            if (!on) {
+              // Re-read the real geometry once the slide has landed: the window
+              // may have been resized while the chrome was out of the way, and
+              // measuring mid-slide would read its off-screen position as the
+              // layout and conclude there is no chrome at all.
+              setCinema._remeasure = setTimeout(function () {
+                measureChromeInsets();
+                computeViewFrameTargets();
+              }, CHROME_SLIDE_MS + 90);
+            }
+
+            try { localStorage.setItem(CINEMA_STORAGE_KEY, on ? "1" : "0"); } catch (_) {}
+            if (announce) {
+              showToast(on ? "Interface hidden \u2014 press H or Esc to restore" : "Interface restored", 2600);
+            }
+          }
+
+          if (cinemaBtnEl) {
+            cinemaBtnEl.addEventListener("click", function () {
+              setCinema(!appState.cinema, true);
+            });
+          }
+
+          window.addEventListener("keydown", function (e) {
+            if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+            const t = e.target;
+            if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+            if (e.key === "h" || e.key === "H") {
+              e.preventDefault();
+              setCinema(!appState.cinema, true);
+            } else if (e.key === "Escape" && appState.cinema) {
+              e.preventDefault();
+              setCinema(false, true);
+            }
+          });
+
+          // Measure the chrome while it is still in place, then restore the
+          // stored choice -- in that order, so leaving cinema mode has real
+          // insets to go back to even on a page that loaded collapsed.
+          measureChromeInsets();
+          computeViewFrameTargets();
+          try {
+            if (localStorage.getItem(CINEMA_STORAGE_KEY) === "1") setCinema(true, false);
+          } catch (_) {}
+
           window.addEventListener("resize", handleResize);
         }
 
@@ -4903,7 +5289,11 @@
           renderer.setPixelRatio(pr);
           renderer.setSize(w, h);
           camera.aspect = w / h;
-          camera.updateProjectionMatrix();
+          // The chrome's share of a short window is far larger than of a tall
+          // one, so the framing is re-solved on every resize.
+          if (!appState.cinema) measureChromeInsets();
+          computeViewFrameTargets();
+          applyFrameShear();
           sharedUniforms.uPixelRatio.value = pr;
         }
 
@@ -5425,7 +5815,45 @@
             },
             electrumAdapter: electrumAdapter,
             leftPanel: LeftPanel,
-            workerTelemetry: WorkerTelemetry
+            workerTelemetry: WorkerTelemetry,
+            // Read-only view of the composition framing: what the chrome is
+            // taking, how the galaxy was fitted to what is left, and where the
+            // outermost wallet orbit actually lands. Useful for checking the
+            // fit on a window size or device that is awkward to reason about.
+            frameReport: function () {
+              const w = Math.max(1, window.innerWidth);
+              const h = Math.max(1, window.innerHeight);
+              const ring = { minX: 0.0, maxX: 0.0, minY: 0.0, maxY: 0.0 };
+              const ok = measureWalletRingExtent(camRig.distance * viewFrame.pullback, w, h, ring);
+              const probe = { sx: 0.0, sy: 0.0 };
+              const deepSpace = [];
+              for (let i = 0; i < 8; i++) {
+                const a = (i / 8) * Math.PI * 2.0;
+                const target = new THREE.Vector3(Math.cos(a) * 300.0, 0.0, Math.sin(a) * 300.0);
+                const o = pickDeepSpaceOrigin(target);
+                deepSpace.push({
+                  radius: Math.round(Math.hypot(o.x, o.z)),
+                  onScreen: projectLocalPoint(o, probe),
+                  sx: Math.round(probe.sx),
+                  sy: Math.round(probe.sy)
+                });
+              }
+              return {
+                cinema: appState.cinema,
+                viewport: [w, h],
+                insets: [Math.round(viewFrame.topInset), Math.round(viewFrame.bottomInset)],
+                safeBand: [Math.round(viewFrame.safeTop), Math.round(viewFrame.safeBottom)],
+                pullback: Number(viewFrame.pullback.toFixed(4)),
+                liftPx: Math.round(viewFrame.liftPx),
+                walletRing: ok ? {
+                  top: Math.round(ring.minY - viewFrame.liftPx),
+                  bottom: Math.round(ring.maxY - viewFrame.liftPx),
+                  left: Math.round(ring.minX),
+                  right: Math.round(ring.maxX)
+                } : null,
+                deepSpace: deepSpace
+              };
+            }
           };
 
           WorkerTelemetry.start();
