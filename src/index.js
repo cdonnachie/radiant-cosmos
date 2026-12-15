@@ -736,12 +736,57 @@ export default {
 
     if (url.pathname === "/api/health") {
       const now = new Date().toISOString();
+      const deep = url.searchParams.get("deep") === "1";
+
+      // Probe the CONFIGURED upstream. fetchCore() is deliberately not used
+      // here: it falls back to DEFAULT_CORE_BASE, so a dead self-hosted indexer
+      // would be reported healthy on the strength of the public one answering
+      // in its place -- which is exactly the failure this endpoint must catch.
+      const probe = await safeFetchUpstream(`${coreBase}/blocks/recent?limit=1`, 5000);
+      const latest = probe.ok && probe.body && Array.isArray(probe.body.blocks)
+        ? probe.body.blocks[0]
+        : null;
+      const tipHeight = latest ? Number(latest.height) : null;
+      // A 200 carrying junk is not health, so the tip has to parse as a height.
+      const upstreamOk = Number.isFinite(tipHeight) && tipHeight > 0;
+
+      // The read path is exercised on every call; the write path only on
+      // ?deep=1. /api/health is unauthenticated, and on Workers an unbounded
+      // write per request is a free-tier quota drain.
       let kvOk = false;
+      let kvWriteOk = null;
       if (env.COSMOS_KV) {
-        await env.COSMOS_KV.put("health:last_check", now);
-        kvOk = (await env.COSMOS_KV.get("health:last_check")) === now;
+        try {
+          if (deep) {
+            await env.COSMOS_KV.put("health:last_check", now, { expirationTtl: 300 });
+            kvWriteOk = (await env.COSMOS_KV.get("health:last_check")) === now;
+            kvOk = kvWriteOk;
+          } else {
+            await env.COSMOS_KV.get("health:last_check");
+            kvOk = true;
+          }
+        } catch (_) {
+          kvOk = false;
+        }
       }
-      return jsonResponse({ ok: true, upstream: coreBase, explorer: explorerBase, kvOk, timestamp: now });
+
+      const ok = upstreamOk && kvOk;
+      // 503 when unhealthy, so `curl -f`, uptime monitors and container probes
+      // register a failure instead of a 200 that merely contains "ok": false.
+      return jsonResponse({
+        ok,
+        timestamp: now,
+        upstream: {
+          base: coreBase,
+          ok: upstreamOk,
+          status: probe.status,
+          latencyMs: probe.ms,
+          tipHeight: upstreamOk ? tipHeight : null,
+          error: upstreamOk ? null : (probe.error || `unexpected response from ${coreBase}`)
+        },
+        explorer: explorerBase,
+        kv: { ok: kvOk, writeOk: kvWriteOk }
+      }, ok ? 200 : 503);
     }
 
     // 1. Live Snapshot (Block Capacitor + Mempool + Individual Decoded TXs + Glyph Stream)
