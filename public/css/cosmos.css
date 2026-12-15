@@ -1,0 +1,754 @@
+    :root {
+      --bg-void: #080708;
+      --glass-bg: rgba(14, 12, 18, 0.74);
+      --glass-elevated: rgba(18, 15, 24, 0.90);
+      --border-subtle: rgba(206, 186, 232, 0.16);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-void);
+      color: #e6e1ee;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      touch-action: none;
+    }
+
+    /* Fullscreen WebGL Canvas & Static Caldari Backdrop */
+    #cosmos-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+      cursor: grab;
+    }
+    #cosmos-canvas:active { cursor: grabbing; }
+    #cosmos-canvas.star-hover { cursor: pointer; }
+
+    .eve-nebula-bg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+      mix-blend-mode: screen;
+      opacity: 1.0;
+      background: radial-gradient(ellipse 75% 60% at 50% 50%, #000000 30%, #06182c 78%, #0a2540 100%);
+    }
+
+    /* Top Visor Glass Surfaces & Asset Filter Pills */
+    .eve-glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 8px 32px rgba(4, 3, 6, 0.65), inset 0 1px 0 rgba(235, 222, 252, 0.06);
+    }
+
+    .eve-glass-elevated {
+      background: var(--glass-elevated);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(214, 192, 242, 0.24);
+      box-shadow: 0 14px 40px rgba(3, 2, 5, 0.85), inset 0 1px 0 rgba(255, 245, 235, 0.08);
+    }
+
+    .top-visor-shell {
+      border-radius: 0 0 22px 22px;
+      border-top: none;
+    }
+
+    .asset-pill {
+      transition: opacity 0.18s ease, filter 0.18s ease, background-color 0.18s ease;
+    }
+    .asset-pill.inactive {
+      opacity: 0.42;
+      filter: grayscale(0.45);
+    }
+
+    /* 72x72 Orbital Reticle (Opacity transition ONLY — never transition transform/left/top) */
+    #orbital-reticle {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 72px;
+      height: 72px;
+      pointer-events: none;
+      z-index: 42;
+      opacity: 0;
+      transition: opacity 0.14s ease;
+      will-change: transform, opacity;
+    }
+
+    /* === CENTERED EVE BOTTOM COCKPIT & TWIN GAUGES === */
+    .eve-hud-dock {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      width: max-content;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin: 0;
+      padding: 0;
+      pointer-events: none;
+      z-index: 30;
+    }
+
+    .eve-core-housing {
+      white-space: nowrap;
+      pointer-events: auto;
+      position: relative;
+      width: 162px;
+      height: 162px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 42%, #1a1822 0%, #0b0a10 66%, #050507 100%);
+      border: 1px solid rgba(198, 188, 222, 0.28);
+      box-shadow:
+        inset 0 2px 6px rgba(232, 222, 255, 0.09),
+        inset 0 -4px 12px rgba(0, 0, 0, 0.88),
+        0 10px 30px rgba(0, 0, 0, 0.82);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .eve-core-housing.block-flash {
+      border-color: rgba(255, 208, 120, 0.90);
+      box-shadow:
+        0 0 26px rgba(235, 168, 72, 0.48),
+        inset 0 0 18px rgba(235, 168, 72, 0.28);
+    }
+
+    .eve-core-housing--traffic.gear-shift-pulse {
+      border-color: rgba(110, 203, 224, 0.82);
+      box-shadow:
+        0 0 20px rgba(110, 203, 224, 0.34),
+        inset 0 0 12px rgba(110, 203, 224, 0.18);
+    }
+
+    .cap-block-flash {
+      filter: drop-shadow(0 0 11px rgba(229, 184, 105, 0.72));
+    }
+
+    @keyframes capRechargeFlash {
+      0%   { filter: drop-shadow(0 0 18px rgba(255, 206, 118, 0.95)) brightness(1.38); }
+      100% { filter: none; }
+    }
+
+    @keyframes capOverduePulse {
+      0%, 100% { filter: drop-shadow(0 0 6px rgba(238, 147, 54, 0.25)); }
+      50%      { filter: drop-shadow(0 0 14px rgba(242, 112, 74, 0.72)); }
+    }
+
+    #capacitor-shell.is-recharging {
+      animation: capRechargeFlash 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #capacitor-shell.is-overdue {
+      animation: capOverduePulse 1.6s ease-in-out infinite;
+    }
+
+    .eve-core-svg {
+      width: 158px;
+      height: 158px;
+      display: block;
+    }
+
+    .eve-core-readout {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .eve-core-tag {
+      font-size: 7.5px;
+      letter-spacing: 0.18em;
+      color: rgba(196, 190, 214, 0.56);
+      margin-bottom: 1px;
+    }
+
+    /* Unified Digital Font & Standard 16px Size for Both Gauges */
+    .eve-core-seconds {
+      font-family: "Orbitron", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 16px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.05em;
+      line-height: 1.05;
+      color: #ffe3b8;
+      text-shadow:
+        0 0 8px rgba(238, 147, 54, 0.55),
+        0 0 18px rgba(238, 147, 54, 0.24);
+    }
+
+    .eve-core-seconds--traffic {
+      color: #d9f6ff;
+      text-shadow:
+        0 0 8px rgba(110, 203, 224, 0.62),
+        0 0 18px rgba(110, 203, 224, 0.26);
+    }
+
+    .eve-core-sub {
+      font-size: 7.5px;
+      letter-spacing: 0.12em;
+      color: rgba(232, 164, 70, 0.72);
+      margin-top: 2px;
+    }
+
+    .eve-core-sub--traffic {
+      font-size: 6.5px;
+      letter-spacing: 0.05em;
+      color: rgba(186, 208, 228, 0.74);
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+
+    /* Bottom Gauge Capsules (UTC Clock & Inclination) */
+    .eve-incl-capsule {
+      position: absolute;
+      bottom: -9px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 2px 10px;
+      border-radius: 9px;
+      background: linear-gradient(180deg, #1d1b26 0%, #0b0a10 100%);
+      border: 1px solid rgba(196, 186, 218, 0.30);
+      font-size: 9px;
+      letter-spacing: 0.10em;
+      color: rgba(216, 212, 232, 0.86);
+      white-space: nowrap;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.78);
+    }
+
+    #stat-utc-clock,
+    #stat-incl {
+      font-family: "Orbitron", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* === CIRCULAR EVE MODULE RACKS (LEFT & RIGHT WINGS) === */
+    .eve-mod-rack,
+    .eve-mod-rack--left {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 0;
+      background: transparent;
+      border: none;
+    }
+
+    .eve-mod-rack {
+      left: calc(100% + 18px);
+      gap: 8px;
+    }
+
+    .eve-mod-rack--left {
+      right: calc(100% + 18px);
+      align-items: center;
+      gap: 8px;
+    }
+
+    .eve-mod-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .eve-mod-row--lower {
+      padding-left: 14px;
+    }
+
+    .eve-mod-slot {
+      --slot-accent: #6ecbe0;
+      position: relative;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      color: #d8e6f4;
+      background: radial-gradient(circle at 35% 28%, rgba(44, 52, 68, 0.92), rgba(13, 15, 22, 0.98) 70%);
+      border: 1.5px solid rgba(176, 198, 220, 0.28);
+      box-shadow:
+        0 0 0 2px rgba(7, 8, 12, 0.92),
+        0 0 0 3px rgba(176, 198, 220, 0.12),
+        inset 0 2px 6px rgba(0, 0, 0, 0.8),
+        inset 0 0 10px rgba(255, 255, 255, 0.04);
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+    }
+
+    button.eve-mod-slot {
+      cursor: pointer;
+      padding: 0;
+      font: inherit;
+    }
+
+    .eve-mod-slot::before {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border-radius: 50%;
+      border: 1px solid color-mix(in srgb, var(--slot-accent) 32%, transparent);
+      pointer-events: none;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .eve-mod-slot svg {
+      width: 18px;
+      height: 18px;
+      transform: translateY(-2px);
+      fill: currentColor;
+      filter: drop-shadow(0 0 4px color-mix(in srgb, var(--slot-accent) 40%, transparent));
+    }
+
+    .eve-mod-tag {
+      position: absolute;
+      bottom: -3px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 7px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      line-height: 1.1;
+      color: var(--slot-accent);
+      background: rgba(8, 10, 15, 0.96);
+      border: 1px solid color-mix(in srgb, var(--slot-accent) 42%, transparent);
+      pointer-events: none;
+    }
+
+    .eve-mod-slot:hover,
+    .eve-mod-slot:focus-visible {
+      outline: none;
+      color: #ffffff;
+      transform: translateY(-2px) scale(1.06);
+      border-color: var(--slot-accent);
+      box-shadow:
+        0 0 0 2px rgba(7, 8, 12, 0.92),
+        0 0 14px color-mix(in srgb, var(--slot-accent) 55%, transparent),
+        inset 0 0 10px color-mix(in srgb, var(--slot-accent) 28%, transparent);
+    }
+
+    .eve-mod-slot.is-active {
+      color: #ffffff;
+      border-color: var(--slot-accent);
+      box-shadow:
+        0 0 0 2px rgba(7, 8, 12, 0.92),
+        0 0 16px color-mix(in srgb, var(--slot-accent) 60%, transparent),
+        inset 0 0 12px color-mix(in srgb, var(--slot-accent) 32%, transparent);
+    }
+
+    .eve-mod-slot:hover::before,
+    .eve-mod-slot:focus-visible::before,
+    .eve-mod-slot.is-active::before {
+      border-color: var(--slot-accent);
+      box-shadow: inset 0 0 6px color-mix(in srgb, var(--slot-accent) 45%, transparent);
+    }
+
+    /* Slot Accent Colors */
+    .eve-mod-slot--xcom { --slot-accent: #7ad4f0; }
+    .eve-mod-slot--xpln { --slot-accent: #b594f5; }
+    .eve-mod-slot--core { --slot-accent: #eab864; }
+    .eve-mod-slot--org  { --slot-accent: #ee8a36; }
+    .eve-mod-slot--exp1 { --slot-accent: #5ee0a8; }
+    .eve-mod-slot--exp2 { --slot-accent: #6ecbe0; }
+    .eve-mod-slot--mkt  { --slot-accent: #eab864; }
+    .eve-mod-slot--stm  { --slot-accent: #6ecbe0; }
+
+    /* === SYMMETRICAL BOTTOM PANELS (LEFT MARKET/UTXO & RIGHT SYS TELEMETRY) === */
+    .eve-sys-box,
+    .eve-left-box {
+      --panel-accent: var(--sys-accent, var(--left-accent, #6ecbe0));
+      position: fixed;
+      bottom: 14px;
+      width: 308px;
+      z-index: 32;
+      border-radius: 10px;
+      background: linear-gradient(180deg, rgba(12, 14, 21, 0.88), rgba(7, 8, 13, 0.94));
+      border: 1px solid color-mix(in srgb, var(--panel-accent) 34%, rgba(182, 200, 222, 0.16));
+      box-shadow:
+        0 10px 28px rgba(0, 0, 0, 0.62),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05),
+        0 0 16px color-mix(in srgb, var(--panel-accent) 12%, transparent);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      color: #dce8f5;
+      overflow: hidden;
+    }
+
+    /* Locked Right System Box (308px x 150px) */
+    .eve-sys-box {
+      --sys-accent: #6ecbe0;
+      right: 16px;
+      height: 150px;
+      display: flex;
+      flex-direction: column;
+      pointer-events: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .eve-sys-box .eve-sys-body {
+      flex: 1;
+      min-height: 0;
+    }
+
+    .eve-sys-box .eve-sys-desc {
+      max-height: 2.8em;
+      overflow: hidden;
+    }
+
+    .eve-sys-box .eve-sys-grid {
+      margin-top: auto;
+    }
+
+    /* Slide-In Left Telemetry Box */
+    .eve-left-box {
+      --left-accent: #eab864;
+      left: 16px;
+      pointer-events: auto;
+      opacity: 1;
+      visibility: visible;
+      transform: translate3d(0, 0, 0);
+      will-change: transform, opacity;
+      transition:
+        transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.24s ease,
+        visibility 0s linear 0s,
+        border-color 0.18s ease,
+        box-shadow 0.18s ease;
+    }
+
+    .eve-left-box.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      transform: translate3d(calc(-100% - 48px), 0, 0);
+      pointer-events: none;
+      transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1), ease, linear, ease, ease;
+      transition-delay: 0s, 0s, 0.28s, 0s, 0s;
+    }
+
+    .eve-sys-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 11px 6px;
+      background: rgba(255, 255, 255, 0.025);
+      border-bottom: 1px solid rgba(182, 200, 222, 0.12);
+    }
+
+    .eve-sys-tag-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .eve-sys-dot,
+    .eve-left-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--panel-accent);
+      box-shadow: 0 0 8px var(--panel-accent);
+    }
+
+    .eve-sys-cat,
+    .eve-left-cat {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--panel-accent);
+      white-space: nowrap;
+    }
+
+    .eve-sys-status {
+      font-size: 8.5px;
+      letter-spacing: 0.08em;
+      color: rgba(186, 206, 228, 0.56);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .eve-sys-body {
+      padding: 9px 11px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .eve-sys-title,
+    .eve-sys-v,
+    .eve-stream-hash {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .eve-sys-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: #f4f8fc;
+    }
+
+    .eve-sys-desc {
+      font-size: 10px;
+      line-height: 1.4;
+      color: rgba(196, 212, 230, 0.76);
+    }
+
+    .eve-sys-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 3px 10px;
+      margin-top: 2px;
+      padding-top: 6px;
+      border-top: 1px dashed rgba(182, 200, 222, 0.12);
+      font-size: 9.5px;
+    }
+
+    .eve-sys-k {
+      color: rgba(164, 186, 210, 0.58);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .eve-sys-v {
+      color: #e9f2fb;
+      text-align: right;
+    }
+
+    .eve-sys-v--accent {
+      color: var(--panel-accent);
+      font-weight: 600;
+    }
+
+    /* Left Panel Market Summary & Compact UTXO Stream */
+    .eve-left-price-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .eve-left-price {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: #f6f9fd;
+    }
+
+    .eve-left-change {
+      --chg-color: #9adcf0;
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      color: var(--chg-color);
+      background: color-mix(in srgb, var(--chg-color) 14%, transparent);
+      border: 1px solid color-mix(in srgb, var(--chg-color) 38%, transparent);
+    }
+
+    .eve-left-change.is-up   { --chg-color: #5ee0a8; }
+    .eve-left-change.is-down { --chg-color: #f28a8a; }
+
+    .eve-left-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: min(560px, calc(100vh - 170px));
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-right: 3px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(110, 203, 224, 0.28) transparent;
+    }
+
+    .eve-left-stream::-webkit-scrollbar { width: 4px; }
+    .eve-left-stream::-webkit-scrollbar-thumb {
+      background: rgba(110, 203, 224, 0.28);
+      border-radius: 4px;
+    }
+
+    .eve-stream-row {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(182, 200, 222, 0.08);
+      font-size: 9.5px;
+    }
+
+    .eve-stream-tag {
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+      background: color-mix(in srgb, currentColor 12%, transparent);
+    }
+
+    .eve-stream-tag--rxd   { color: #eab864; }
+    .eve-stream-tag--ft    { color: #b594f5; }
+    .eve-stream-tag--nft   { color: #6ecbe0; }
+    .eve-stream-tag--dmint { color: #5ee0a8; }
+
+    .eve-stream-hash {
+      color: rgba(206, 222, 238, 0.82);
+    }
+
+    .eve-stream-amt {
+      color: #f4f8fc;
+      font-weight: 600;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .eve-stream-empty {
+      font-size: 10px;
+      color: rgba(186, 206, 228, 0.56);
+      padding: 10px 2px;
+      text-align: center;
+    }
+
+    /* 7-Day Blockchain Activity Bar Chart (Inside Left Box) */
+    .eve-act-chart {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+      align-items: end;
+      padding: 6px 2px 2px;
+    }
+
+    .eve-act-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .eve-act-val {
+      font-size: 7.5px;
+      line-height: 1;
+      color: rgba(196, 218, 236, 0.72);
+      white-space: nowrap;
+    }
+
+    .eve-act-bar-track {
+      width: 100%;
+      height: 74px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0 3px;
+      border-bottom: 1px solid rgba(182, 200, 222, 0.16);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.015), rgba(255, 255, 255, 0.03));
+      border-radius: 3px 3px 0 0;
+    }
+
+    .eve-act-bar {
+      width: 100%;
+      min-height: 4px;
+      border-radius: 2px 2px 0 0;
+      background: linear-gradient(180deg, rgba(94, 224, 168, 0.88), rgba(40, 140, 112, 0.42));
+      box-shadow: 0 0 8px rgba(94, 224, 168, 0.22);
+      transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease;
+    }
+
+    .eve-act-col.is-today .eve-act-bar {
+      background: linear-gradient(180deg, #86f5c4, rgba(94, 224, 168, 0.55));
+      box-shadow: 0 0 12px rgba(94, 224, 168, 0.48);
+    }
+
+    #left-view-activity {
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .eve-act-stats {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 4px 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(182, 200, 222, 0.14);
+      font-size: 9px;
+      letter-spacing: 0.05em;
+    }
+
+    .eve-act-k {
+      color: rgba(164, 186, 210, 0.65);
+    }
+
+    .eve-act-v {
+      text-align: right;
+      color: rgba(226, 240, 250, 0.92);
+    }
+
+    .eve-act-v--accent {
+      color: #5ee0a8;
+      font-weight: 600;
+    }
+
+    .eve-act-col:hover .eve-act-bar {
+      filter: brightness(1.22);
+    }
+
+    .eve-act-col:hover .eve-act-val,
+    .eve-act-col.is-today .eve-act-val {
+      color: #86f5c4;
+      font-weight: 700;
+    }
+
+    .eve-act-day {
+      font-size: 7.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(164, 186, 210, 0.62);
+    }
+
+    .eve-act-col.is-today .eve-act-day {
+      color: #5ee0a8;
+      font-weight: 700;
+    }
+
+    /* Left Activity Module Slot Accent (can be moved up with .eve-mod-slot--stm) */
+    .eve-mod-slot--act { --slot-accent: #5ee0a8; }
