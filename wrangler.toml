@@ -13,6 +13,9 @@ binding = "ASSETS"
 run_worker_first = ["/api/*"]
 
 [vars]
+# Public RXinDexer. To use a self-hosted instance, expose it via Cloudflare Tunnel
+# and put that hostname here; src/index.js falls back to the public instance
+# automatically if the self-hosted one fails. See .dev.vars for local testing.
 UPSTREAM_API_BASE = "https://radiantcore.org/api"
 
 [[kv_namespaces]]

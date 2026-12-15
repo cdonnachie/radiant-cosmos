@@ -52,6 +52,17 @@ async function safeFetchUpstream(url, timeoutMs = 6000, extraHeaders = {}) {
   }
 }
 
+// UPSTREAM_API_BASE may point at a self-hosted RXinDexer instance: radiantcore.org/api
+// runs the same software, so /blocks/recent, /mempool/info, /glyphs/recent and
+// /analytics/* are shape-identical. If the self-hosted box is unreachable we retry
+// against the public instance, so a node reboot cannot take the site down with it.
+async function fetchCore(coreBase, path, timeoutMs = 6000) {
+  const primary = await safeFetchUpstream(`${coreBase}${path}`, timeoutMs);
+  if (primary.ok || coreBase === DEFAULT_CORE_BASE) return primary;
+  const fallback = await safeFetchUpstream(`${DEFAULT_CORE_BASE}${path}`, timeoutMs);
+  return fallback.ok ? { ...fallback, usedFallback: true } : primary;
+}
+
 async function mapInBatches(items, batchSize, workerFn) {
   const results = [];
   for (let i = 0; i < items.length; i += batchSize) {
@@ -335,8 +346,8 @@ async function buildTrafficStats(env, coreBase, explorerBase, maxFetch = MAX_TRA
     mempoolCount = snap.data.mempool ? Number(snap.data.mempool.txCount || 0) : 0;
   } else {
     const [blkRes, memRes] = await Promise.all([
-      safeFetchUpstream(`${coreBase}/blocks/recent?limit=1`, 5000),
-      safeFetchUpstream(`${coreBase}/mempool/info`, 5000)
+      fetchCore(coreBase, "/blocks/recent?limit=1", 5000),
+      fetchCore(coreBase, "/mempool/info", 5000)
     ]);
     const latest = blkRes.ok && blkRes.body && Array.isArray(blkRes.body.blocks)
       ? blkRes.body.blocks[0]
@@ -484,11 +495,11 @@ async function buildTrafficStats(env, coreBase, explorerBase, maxFetch = MAX_TRA
 
 async function buildSnapshot(coreBase, explorerBase, env) {
   const [blocksRes, mempoolRes, nftRes, ftRes, dmintRes] = await Promise.all([
-    safeFetchUpstream(`${coreBase}/blocks/recent?limit=6`, 6000),
-    safeFetchUpstream(`${coreBase}/mempool/info`, 6000),
-    safeFetchUpstream(`${coreBase}/glyphs/recent?limit=6`, 6000),
-    safeFetchUpstream(`${coreBase}/glyphs/recent?type_id=1&limit=3`, 6000),
-    safeFetchUpstream(`${coreBase}/glyphs/recent?type_id=4&limit=3`, 6000)
+    fetchCore(coreBase, "/blocks/recent?limit=6", 6000),
+    fetchCore(coreBase, "/mempool/info", 6000),
+    fetchCore(coreBase, "/glyphs/recent?limit=6", 6000),
+    fetchCore(coreBase, "/glyphs/recent?type_id=1&limit=3", 6000),
+    fetchCore(coreBase, "/glyphs/recent?type_id=4&limit=3", 6000)
   ]);
 
   const rawBlocks = blocksRes.ok && blocksRes.body && Array.isArray(blocksRes.body.blocks)
@@ -547,7 +558,7 @@ async function buildSnapshot(coreBase, explorerBase, env) {
 }
 
 async function buildActivity7d(coreBase, tipHeight) {
-  const res = await safeFetchUpstream(`${coreBase}/analytics/movement`, 12000);
+  const res = await fetchCore(coreBase, "/analytics/movement", 12000);
   if (!res.ok || !res.body || !Array.isArray(res.body.series) || res.body.series.length === 0) {
     return null;
   }
@@ -614,14 +625,59 @@ async function buildActivity7d(coreBase, tipHeight) {
   };
 }
 
-async function buildRichlist(coreBase) {
-  const res = await safeFetchUpstream(`${coreBase}/analytics/top-addresses?limit=50`, 20000);
-  if (!res.ok || !res.body) return null;
-  const rows = Array.isArray(res.body)
-    ? res.body
-    : (res.body.addresses || res.body.top_addresses || res.body.items || []);
-  if (!Array.isArray(rows) || rows.length === 0) return null;
-  return { count: rows.length, addresses: rows };
+// The rich list now comes from the configured RXinDexer instance.
+// /analytics/top-addresses scans the AB balance keyspace, which the index
+// derives from the UTXO set, so it is as accurate as the node itself.
+//
+// Two shape differences from the explorer's /api/richlist:
+//   * `balance` is in photons, not RXD;
+//   * `address` is null when the holder's scriptPubKey is neither P2PKH nor
+//     P2SH. That is not an edge case here -- a full repair pass found ~17% of
+//     this chain's addresses hold contract-style scripts with no address form,
+//     and the index reports null rather than a hashX string that reads like an
+//     address but cannot be paid to or looked up.
+//
+// Deliberately NOT routed through fetchCore(): that helper falls back to
+// radiantcore.org/api, which runs the same software and therefore carries the
+// same balance-accounting bug this visualizer used to display -- a fallback to
+// knowingly wrong figures is worse than no fallback. The explorer's rich list
+// is a separate implementation, so the route below uses that as second source.
+async function buildRichlist(coreBase, limit) {
+  // Over-fetch so holders with no address form can be dropped and the caller
+  // still receives `limit` usable rows. The index caps `limit` at 500.
+  const want = Math.min(500, limit + 25);
+  const res = await safeFetchUpstream(
+    `${coreBase}/analytics/top-addresses?limit=${want}`,
+    20000
+  );
+  if (!res.ok || !res.body || !Array.isArray(res.body.rows)) return null;
+
+  const entries = [];
+  for (let i = 0; i < res.body.rows.length && entries.length < limit; i++) {
+    const row = res.body.rows[i];
+    if (!row || !row.address) continue;
+    entries.push({
+      // The row's true position in the rich list, so dropping a holder with no
+      // address form leaves a visible gap instead of silently promoting
+      // everyone beneath it.
+      rank: i + 1,
+      address: String(row.address),
+      balance: Number(row.balance || 0) / PHOTONS_PER_RXD,
+      // The index tracks balances, not lifetime flows. Null rather than 0 so a
+      // caller can tell "not available" from "genuinely zero".
+      totalReceived: null,
+      totalSent: null,
+      txCount: null
+    });
+  }
+
+  if (entries.length === 0) return null;
+  return {
+    count: entries.length,
+    entries,
+    source: "indexer",
+    totalAddresses: Number(res.body.total || 0)
+  };
 }
 
 async function buildMarket(env) {
@@ -744,7 +800,7 @@ export default {
         : null;
 
       if (!recentBlocks || !recentBlocks.length) {
-        const blocksRes = await safeFetchUpstream(`${coreBase}/blocks/recent?limit=3`, 6000);
+        const blocksRes = await fetchCore(coreBase, "/blocks/recent?limit=3", 6000);
         const rawBlocks = blocksRes.ok && blocksRes.body && Array.isArray(blocksRes.body.blocks)
           ? blocksRes.body.blocks
           : [];
@@ -817,7 +873,9 @@ export default {
     if (url.pathname === "/api/cosmos/richlist") {
       const force = url.searchParams.get("refresh") === "1";
       const limit = Math.min(100, Math.max(10, Number(url.searchParams.get("limit") || 100)));
-      const cacheKey = `cosmos:richlist:v1:${limit}`;
+      // v2: balances now come from the indexer in photons and are converted
+      // here, so a v1 payload cached from the explorer must not be reused.
+      const cacheKey = `cosmos:richlist:v2:${limit}`;
       const cached = await getCached(env, cacheKey);
       const fresh = !force && Boolean(cached && cached.data && (Date.now() - cached.updatedAt) < 900000);
 
@@ -826,20 +884,30 @@ export default {
       let stale = false;
 
       if (!fresh) {
-        const res = await safeFetchUpstream(`${explorerBase}/api/richlist?limit=${limit}`, 6000);
-        if (res.ok && Array.isArray(res.body) && res.body.length > 0) {
-          const entries = res.body
-            .filter((item) => item && item.address)
-            .slice(0, limit)
-            .map((item, idx) => ({
-              rank: idx + 1,
-              address: String(item.address),
-              balance: Number(parseFloat(item.balance) || 0),
-              totalReceived: Number(parseFloat(item.total_received) || 0),
-              totalSent: Number(parseFloat(item.total_sent) || 0),
-              txCount: Number(item.tx_count || 0)
-            }));
-          data = { count: entries.length, entries };
+        data = await buildRichlist(coreBase, limit);
+
+        if (!data) {
+          // Second source: the explorer's own rich list, a separate
+          // implementation that also carries lifetime totals the index does
+          // not track.
+          const res = await safeFetchUpstream(`${explorerBase}/api/richlist?limit=${limit}`, 6000);
+          if (res.ok && Array.isArray(res.body) && res.body.length > 0) {
+            const entries = res.body
+              .filter((item) => item && item.address)
+              .slice(0, limit)
+              .map((item, idx) => ({
+                rank: idx + 1,
+                address: String(item.address),
+                balance: Number(parseFloat(item.balance) || 0),
+                totalReceived: Number(parseFloat(item.total_received) || 0),
+                totalSent: Number(parseFloat(item.total_sent) || 0),
+                txCount: Number(item.tx_count || 0)
+              }));
+            data = { count: entries.length, entries, source: "explorer" };
+          }
+        }
+
+        if (data) {
           ctx.waitUntil(putCached(env, cacheKey, data, 86400));
         } else if (cached && cached.data) {
           data = cached.data;
